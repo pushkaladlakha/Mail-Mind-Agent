@@ -432,7 +432,7 @@ class AttachmentInfo:
         return "." + self.filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
 
     def to_prompt_block(self) -> str:
-        """Compact text block injected into the Gemini prompt."""
+        """Compact text block added to the model prompt."""
         pm = self.personal_match
         lines = [
             f"  Filename   : {self.filename}",
@@ -543,7 +543,7 @@ def analyze_attachments(
 def attachment_summary_for_prompt(infos: List[AttachmentInfo]) -> str:
     """
     Return a multi-line block describing all attachments, ready to embed
-    in a Gemini prompt. Returns empty string if no attachments.
+    in the model prompt. Returns empty string if no attachments.
     """
     if not infos:
         return ""

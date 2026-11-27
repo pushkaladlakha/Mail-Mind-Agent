@@ -27,7 +27,7 @@ export function StatCard({
   return (
     <div
       className={cn(
-        "bg-surface p-6 rounded-2xl border border-border shadow-sm",
+        "bg-surface p-6 rounded-lg border border-border ",
         borderL,
         className,
       )}

@@ -156,26 +156,19 @@ def _fallback_keyword_predict(subject: str, sender: str, body: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+_URGENCY_PATTERN = re.compile(
+    r"urgent|asap|immediately|important|deadline|last date|action required|mandatory",
+    re.IGNORECASE,
+)
+
+
+def urgency_match(subject: str, body: str) -> Optional[str]:
+    match = _URGENCY_PATTERN.search(f"{subject} {body}")
+    return match.group(0) if match else None
+
+
 def _infer_urgency(subject: str, body: str) -> str:
-    """
-    Infers whether an email is urgent based on keyword presence.
-    Matches the training preprocessing schema.
-    """
-    text = f"{subject} {body}".lower()
-    urgent_words = [
-        "urgent",
-        "asap",
-        "immediately",
-        "important",
-        "deadline",
-        "last date",
-        "action required",
-        "mandatory"
-    ]
-    for word in urgent_words:
-        if word in text:
-            return "urgent"
-    return "normal"
+    return "urgent" if urgency_match(subject, body) else "normal"
 
 
 def predict_email_category(subject: str, sender: str, body: str) -> str:

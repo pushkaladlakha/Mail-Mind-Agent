@@ -28,7 +28,7 @@ function ArchivePage() {
   return (
     <div className="p-4 md:p-8 max-w-6xl mx-auto space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Archive & Notes</h1>
+        <h1 className="text-4xl font-normal tracking-tight">Archive & Notes</h1>
         <p className="text-sm text-muted-foreground mt-1">
           Filtered low-priority mail kept around as searchable notes.
         </p>
@@ -48,7 +48,7 @@ function ArchivePage() {
           <button
             onClick={() => setTag(null)}
             className={`px-3 py-1.5 rounded-full text-xs font-semibold ${
-              tag === null ? "bg-academic text-white" : "bg-surface border border-border"
+              tag === null ? "bg-academic text-primary-foreground" : "bg-surface border border-border"
             }`}
           >
             All
@@ -58,7 +58,7 @@ function ArchivePage() {
               key={t}
               onClick={() => setTag(t === tag ? null : t)}
               className={`px-3 py-1.5 rounded-full text-xs font-semibold ${
-                tag === t ? "bg-academic text-white" : "bg-surface border border-border"
+                tag === t ? "bg-academic text-primary-foreground" : "bg-surface border border-border"
               }`}
             >
               {t}
@@ -69,7 +69,7 @@ function ArchivePage() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {filtered.length === 0 ? (
-          <div className="col-span-full bg-surface p-12 rounded-2xl border border-border text-center">
+          <div className="col-span-full bg-surface p-12 rounded-lg border border-border text-center">
             <p className="text-muted-foreground text-sm font-semibold">No archived notes found.</p>
           </div>
         ) : (
@@ -78,7 +78,7 @@ function ArchivePage() {
               to="/email/$id"
               params={{ id: e.id }}
               key={e.id}
-              className="bg-surface rounded-2xl border border-border p-5 hover:border-accent hover:shadow-md transition-all flex flex-col"
+              className="bg-surface rounded-lg border border-border p-5 hover:border-accent  transition-all flex flex-col"
             >
               <div className="text-[10px] uppercase tracking-wider text-low font-bold mb-2">
                 {e.sender} • {timeAgo(e.receivedAt)}

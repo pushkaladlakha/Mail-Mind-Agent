@@ -14,7 +14,7 @@ export function EmailCard({ email }: { email: Email }) {
       <Link
         to="/email/$id"
         params={{ id: email.id }}
-        className="block bg-surface/60 p-4 rounded-xl border border-border flex items-center gap-4 opacity-90 hover:opacity-100 hover:border-low transition-all"
+        className="block bg-surface/60 p-4 rounded-md border border-border flex items-center gap-4 opacity-90 hover:opacity-100 hover:border-low transition-all"
       >
         <div className="size-10 bg-muted rounded-full flex items-center justify-center text-muted-foreground font-bold shrink-0">
           {email.sender.charAt(0)}
@@ -26,7 +26,7 @@ export function EmailCard({ email }: { email: Email }) {
           </div>
           <p className="text-xs text-low truncate mt-0.5">{email.summary}</p>
         </div>
-        <span className="text-[10px] text-low shrink-0 font-mono">{timeAgo(email.receivedAt)}</span>
+        <span className="text-[10px] text-low shrink-0 font-sans">{timeAgo(email.receivedAt)}</span>
       </Link>
     );
   }
@@ -36,8 +36,8 @@ export function EmailCard({ email }: { email: Email }) {
       to="/email/$id"
       params={{ id: email.id }}
       className={cn(
-        "block bg-surface p-6 rounded-2xl shadow-sm relative group transition-all hover:border-accent",
-        featured ? "border-2 border-accent/20 shadow-md" : "border border-border",
+        "block bg-surface p-6 rounded-lg  relative group transition-all hover:border-accent",
+        featured ? "border-2 border-accent/20 " : "border border-border",
       )}
     >
       <div className="flex justify-between items-start mb-3 gap-4">
@@ -48,10 +48,10 @@ export function EmailCard({ email }: { email: Email }) {
             From: <span className="text-academic font-medium">{email.sender}</span>
           </p>
         </div>
-        <span className="text-xs text-low shrink-0 font-mono">{timeAgo(email.receivedAt)}</span>
+        <span className="text-xs text-low shrink-0 font-sans">{timeAgo(email.receivedAt)}</span>
       </div>
 
-      <div className="bg-surface-muted p-4 rounded-xl mb-4 border border-border">
+      <div className="bg-surface-muted p-4 rounded-md mb-4 border border-border">
         <p className="text-sm leading-relaxed text-foreground/80 italic">
           <span className="font-bold text-accent not-italic">AI Summary: </span>
           {email.summary}

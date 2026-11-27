@@ -12,6 +12,7 @@ import re
 import imaplib
 import email
 from email_reader import _decode_header_value, extract_body, _parse_date
+from imap_identity import find_display_name
 from datetime import datetime, timezone
 
 # Ensure the backend directory is in the path
@@ -29,8 +30,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-from ml_classifier import predict_email_category, load_custom_model, _infer_urgency
-from ai_analyzer import analyze_email
+from ml_classifier import load_custom_model
+from triage_pipeline import triage_batch
 from main import run_agent, load_config
 import schedule
 
@@ -106,7 +107,8 @@ def parse_single_message(uid: int, msg: email.message.Message) -> dict:
         "receivedAt": received_at
     }
 
-def fetch_emails_via_imap(host: str, port: int, user: str, password: str, mode: str = "latest_count", last_uid: Optional[int] = None, count: int = 15, skip_count: int = 0):
+def fetch_emails_via_imap(host: str, port: int, user: str, password: str, mode: str = "latest_count", last_uid: Optional[int] = None, count: int = 15, skip_count: int = 0, with_display_name: bool = False):
+    """Fetch INBOX mail. With with_display_name=True, also returns the owner's real name (or None)."""
     username = user.split("@")[0]
     
     import ssl
@@ -166,6 +168,9 @@ def fetch_emails_via_imap(host: str, port: int, user: str, password: str, mode: 
                                 highest_uid = uid
                                 
         emails_list.sort(key=lambda x: x["uid"], reverse=True)
+        if with_display_name:
+            # Runs after the INBOX fetch because it selects other mailboxes (read-only, BODY.PEEK).
+            return emails_list, highest_uid, total_inbox, find_display_name(conn, user)
         return emails_list, highest_uid, total_inbox
     finally:
         try:
@@ -179,12 +184,11 @@ class EmailItem(BaseModel):
     subject: str
     sender: str
     body: str
-    studentName: Optional[str] = ""
-    studentEntryNo: Optional[str] = ""
+    # ISO 8601. Lets the model resolve relative dates ("this Friday"); today is used when absent.
+    receivedAt: Optional[str] = None
 
 class BatchRequest(BaseModel):
     emails: List[EmailItem]
-    geminiApiKey: Optional[str] = ""
 
 class IMAPLoginRequest(BaseModel):
     email: str
@@ -202,116 +206,6 @@ class IMAPFetchRequest(BaseModel):
     count: int = 15
     skipCount: int = 0
 
-# Local processing function
-def process_single_email(item: EmailItem, api_key: str):
-    # 1. Predict ML category
-    category = "low_priority"
-    ml_prediction = "Unknown"
-    ml_confidence = None
-    ml_model_loaded = False
-    
-    try:
-        model = load_custom_model()
-        if model is not None:
-            ml_model_loaded = True
-            import pandas as pd
-            email_df = pd.DataFrame([{
-                "Subject": item.subject,
-                "From": item.sender,
-                "Body": item.body,
-                "Urgency": _infer_urgency(item.subject, item.body),
-                "Date": ""
-            }])
-            
-            raw_pred = model.predict(email_df)[0]
-            ml_prediction = str(raw_pred)
-            
-            pred_str = ml_prediction.lower().strip()
-            if pred_str in ("important", "1", "non-spam", "priority", "academic", "true", "yes", "not spam", "not_spam", "ham"):
-                category = "important"
-            else:
-                category = "low_priority"
-                
-            if hasattr(model, "predict_proba"):
-                proba = model.predict_proba(email_df)[0]
-                classes = list(model.classes_)
-                try:
-                    class_idx = classes.index(raw_pred)
-                    ml_confidence = int(round(float(proba[class_idx]) * 100))
-                except Exception:
-                    pass
-        else:
-            category = "important" if "exam" in item.subject.lower() or "quiz" in item.subject.lower() else "low_priority"
-            ml_prediction = "Keyword Fallback"
-    except Exception as e:
-        category = "low_priority"
-        ml_prediction = f"Error: {str(e)}"
-        
-    if not api_key or "your_gemini_api_key" in api_key:
-        return {
-            "id": item.id,
-            "category": category,
-            "summary": item.body[:180] + "..." if len(item.body) > 180 else item.body,
-            "is_important": category == "important",
-            "extracted_dates": [],
-            "tags": ["NO API KEY"],
-            "kind": "academic",
-            "priorityScore": 75 if category == "important" else 25,
-            "ml_prediction": ml_prediction,
-            "ml_confidence": ml_confidence,
-            "ml_model_loaded": ml_model_loaded
-        }
-        
-    email_data = {
-        "subject": item.subject,
-        "sender": item.sender,
-        "body": item.body,
-        "date": ""
-    }
-    
-    try:
-        analysis, model_used = analyze_email(
-            email_data=email_data,
-            api_key=api_key,
-            category=category,
-            student_name=item.studentName,
-            student_entry_no=item.studentEntryNo
-        )
-        
-        return {
-            "id": item.id,
-            "category": category,
-            "summary": analysis.get("summary", ""),
-            "is_important": analysis.get("is_important", category == "important"),
-            "extracted_dates": [{"date": analysis.get("event_date"), "label": analysis.get("event_title"), "location": analysis.get("event_location")}] if analysis.get("event_date") else [],
-            "tags": [analysis.get("priority", "medium").upper()],
-            "kind": "exam" if "exam" in (analysis.get("event_title") or "").lower() or "quiz" in (analysis.get("event_title") or "").lower() else "academic",
-            "priorityScore": 90 if analysis.get("priority") == "high" else (50 if analysis.get("priority") == "medium" else 20),
-            "ml_prediction": ml_prediction,
-            "ml_confidence": ml_confidence,
-            "ml_model_loaded": ml_model_loaded
-        }
-    except Exception as e:
-        err_msg = str(e)
-        fallback_tag = "Fallback Keyword"
-        if "429" in err_msg or "RESOURCE_EXHAUSTED" in err_msg or "quota" in err_msg.lower():
-            fallback_tag = "QUOTA EXCEEDED"
-            
-        return {
-            "id": item.id,
-            "category": category,
-            "summary": item.body[:180] + "..." if len(item.body) > 180 else item.body,
-            "is_important": category == "important",
-            "extracted_dates": [],
-            "tags": [fallback_tag],
-            "kind": "academic",
-            "priorityScore": 75 if category == "important" else 25,
-            "error": err_msg,
-            "ml_prediction": ml_prediction,
-            "ml_confidence": ml_confidence,
-            "ml_model_loaded": ml_model_loaded
-        }
-
 @app.get("/")
 @app.head("/")
 def read_root():
@@ -319,43 +213,18 @@ def read_root():
 
 @app.post("/api/classify")
 def classify_emails_endpoint(request: BatchRequest):
-    api_key = request.geminiApiKey or os.getenv("GEMINI_API_KEY")
-    results = []
-    
-    # Process all emails in parallel using ThreadPoolExecutor
-    with concurrent.futures.ThreadPoolExecutor(max_workers=min(len(request.emails), 10)) as executor:
-        futures = {
-            executor.submit(
-                process_single_email, 
-                item, 
-                api_key
-            ): item for item in request.emails
+    """Stage 1 (random forest) and Stage 2 (self-hosted LLM) for each email, in request order."""
+    emails = [
+        {
+            "id": item.id,
+            "subject": item.subject,
+            "sender": item.sender,
+            "body": item.body,
+            "received_at": item.receivedAt,
         }
-        
-        results_map = {}
-        for future in concurrent.futures.as_completed(futures):
-            item = futures[future]
-            try:
-                res = future.result()
-                results_map[item.id] = res
-            except Exception as e:
-                results_map[item.id] = {
-                    "id": item.id,
-                    "category": "low_priority",
-                    "summary": item.body[:180] + "...",
-                    "is_important": False,
-                    "extracted_dates": [],
-                    "tags": ["Error"],
-                    "kind": "academic",
-                    "priorityScore": 25,
-                    "error": str(e),
-                    "ml_prediction": "Error",
-                    "ml_confidence": None,
-                    "ml_model_loaded": False
-                }
-                
-    ordered_results = [results_map.get(item.id) for item in request.emails]
-    return {"success": True, "results": ordered_results}
+        for item in request.emails
+    ]
+    return {"success": True, "results": triage_batch(emails)}
 
 @app.post("/api/imap/login")
 def imap_login_endpoint(request: IMAPLoginRequest):
@@ -375,8 +244,15 @@ def imap_login_endpoint(request: IMAPLoginRequest):
             context = None
         conn = imaplib.IMAP4_SSL(request.imapHost, request.imapPort, ssl_context=context)
         conn.login(username, request.password)
-        conn.logout()
-        return {"success": True}
+        try:
+            # None when the mail doesn't reveal a real name; the client then uses the email prefix.
+            display_name = find_display_name(conn, request.email)
+        finally:
+            try:
+                conn.logout()
+            except Exception:
+                pass
+        return {"success": True, "displayName": display_name}
     except Exception as e:
         logger.error("IMAP login verification failed for user %s: %s", username, e)
         return {"success": False, "error": str(e)}
@@ -430,7 +306,7 @@ def imap_fetch_endpoint(request: IMAPFetchRequest):
         }
         
     try:
-        emails, highest_uid, total_inbox = fetch_emails_via_imap(
+        emails, highest_uid, total_inbox, display_name = fetch_emails_via_imap(
             host=request.imapHost,
             port=request.imapPort,
             user=request.email,
@@ -438,13 +314,15 @@ def imap_fetch_endpoint(request: IMAPFetchRequest):
             mode=request.mode,
             last_uid=request.lastUid,
             count=request.count,
-            skip_count=request.skipCount
+            skip_count=request.skipCount,
+            with_display_name=True,
         )
         return {
             "success": True,
             "emails": emails,
             "highestUid": highest_uid,
-            "totalInbox": total_inbox
+            "totalInbox": total_inbox,
+            "displayName": display_name,
         }
     except Exception as e:
         logger.error("IMAP email fetch failed for user %s: %s", username, e, exc_info=True)
@@ -492,6 +370,3 @@ def imap_diagnostic():
         results["ssl"] = {"success": False, "error": str(e)}
         
     return results
-
-# Make concurrent.futures available in module namespace
-import concurrent.futures

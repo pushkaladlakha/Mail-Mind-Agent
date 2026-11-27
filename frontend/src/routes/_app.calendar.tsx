@@ -62,7 +62,7 @@ function CalendarPage() {
   return (
     <div className="p-4 md:p-8 max-w-[1500px] mx-auto space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Calendar</h1>
+        <h1 className="text-4xl font-normal tracking-tight">Calendar</h1>
         <p className="text-sm text-muted-foreground mt-1">
           Dates extracted from your important academic mail.
         </p>
@@ -70,9 +70,9 @@ function CalendarPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Month grid */}
-        <div className="lg:col-span-2 bg-surface rounded-2xl border border-border p-4 md:p-6 shadow-sm">
+        <div className="lg:col-span-2 bg-surface rounded-lg border border-border p-4 md:p-6 ">
           <div className="flex items-center justify-between mb-6">
-            <h2 className="text-lg font-bold">{monthLabel(view)}</h2>
+            <h2 className="text-lg font-normal">{monthLabel(view)}</h2>
             <div className="flex gap-1">
               <button
                 onClick={() => setView(new Date(view.getFullYear(), view.getMonth() - 1, 1))}
@@ -114,8 +114,10 @@ function CalendarPage() {
                 <button
                   key={c.key}
                   onClick={() => setSelected(k)}
+                  aria-pressed={isSelected}
+                  aria-label={events ? `${k}, ${events.length} ${events.length === 1 ? "event" : "events"}` : k}
                   className={cn(
-                    "aspect-square rounded-xl p-2 text-left border transition-all flex flex-col gap-1",
+                    "min-w-0 min-h-11 sm:aspect-square rounded-md p-1 sm:p-2 text-left border transition-all flex flex-col items-center sm:items-stretch gap-0.5 sm:gap-1",
                     isSelected
                       ? "border-accent bg-accent/5"
                       : "border-transparent hover:border-border hover:bg-muted/50",
@@ -130,7 +132,13 @@ function CalendarPage() {
                   >
                     {c.date.getDate()}
                   </span>
-                  <div className="flex flex-col gap-1 mt-auto">
+                  {events && (
+                    <span aria-hidden="true" className="sm:hidden flex items-center gap-1 text-[10px] leading-3 text-muted-foreground">
+                      <span className="size-1 rounded-full bg-current" />
+                      {events.length}
+                    </span>
+                  )}
+                  <div className="hidden sm:flex flex-col gap-1 mt-auto">
                     {events?.slice(0, 2).map((e, i) => (
                       <div
                         key={i}
@@ -151,7 +159,7 @@ function CalendarPage() {
 
         {/* Right column */}
         <div className="space-y-6">
-          <div className="bg-surface rounded-2xl border border-border p-6 shadow-sm">
+          <div className="bg-surface rounded-lg border border-border p-6 ">
             <h3 className="font-bold mb-4">
               {selected
                 ? `On ${new Date(selected).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`
@@ -163,14 +171,14 @@ function CalendarPage() {
                   key={`${d.emailId}-${d.label}`}
                   to="/email/$id"
                   params={{ id: d.emailId }}
-                  className="block p-3 rounded-xl border border-border hover:border-accent hover:bg-accent/5 transition-all"
+                  className="block p-3 rounded-md border border-border hover:border-accent hover:bg-accent/5 transition-all"
                 >
                   <div className="text-[10px] font-bold uppercase text-accent tracking-wider">
                     {new Date(d.date).toLocaleDateString(undefined, {
                       month: "short",
                       day: "numeric",
                     })}{" "}
-                    • {formatTime(d.date)}
+                    • {d.allDay ? "All day" : formatTime(d.date)}
                   </div>
                   <div className="text-sm font-bold mt-1">{d.label}</div>
                   <div className="text-xs text-muted-foreground truncate">{d.subject}</div>

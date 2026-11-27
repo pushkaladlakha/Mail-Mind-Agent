@@ -20,10 +20,10 @@ export function DeadlineList({ limit }: { limit?: number }) {
   const items = allDeadlines.slice(0, limit ?? 4);
 
   return (
-    <div className="bg-surface p-6 rounded-2xl border border-border shadow-sm">
+    <div className="bg-surface p-6 rounded-lg border border-border ">
       <h3 className="font-bold mb-4 flex items-center justify-between">
         Critical Deadlines
-        <span className="text-[10px] bg-accent text-accent-foreground px-2 py-0.5 rounded-full font-mono">
+        <span className="text-[10px] bg-accent text-accent-foreground px-2 py-0.5 rounded-full font-sans">
           {allDeadlines.length} found
         </span>
       </h3>
@@ -40,7 +40,7 @@ export function DeadlineList({ limit }: { limit?: number }) {
                 params={{ id: d.emailId }}
                 className="flex items-center gap-4 group"
               >
-                <div className="size-12 bg-muted rounded-xl flex flex-col items-center justify-center shrink-0">
+                <div className="size-12 bg-muted rounded-md flex flex-col items-center justify-center shrink-0">
                   <span className="text-[9px] font-bold text-muted-foreground uppercase">
                     {date.toLocaleString(undefined, { month: "short" })}
                   </span>
@@ -51,7 +51,7 @@ export function DeadlineList({ limit }: { limit?: number }) {
                     {d.label}
                   </p>
                   <p className="text-[10px] text-low uppercase tracking-wider truncate">
-                    {formatTime(d.date)} • {d.location ?? d.sender}
+                    {d.allDay ? "All day" : formatTime(d.date)} • {d.location ?? d.sender}
                   </p>
                 </div>
               </Link>
@@ -61,7 +61,7 @@ export function DeadlineList({ limit }: { limit?: number }) {
       </div>
       <Link
         to="/calendar"
-        className="block w-full mt-6 py-2 text-xs font-bold text-muted-foreground border border-border rounded-xl hover:bg-surface-muted text-center transition-colors"
+        className="block w-full mt-6 py-2 text-xs font-bold text-muted-foreground border border-border rounded-md hover:bg-surface-muted text-center transition-colors"
       >
         View Full Calendar
       </Link>

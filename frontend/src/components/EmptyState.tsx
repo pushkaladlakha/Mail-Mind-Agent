@@ -11,7 +11,7 @@ export function EmptyState({
   description?: string;
 }) {
   return (
-    <div className="text-center py-16 px-6 bg-surface rounded-2xl border border-dashed border-border">
+    <div className="text-center py-16 px-6 bg-surface rounded-lg border border-dashed border-border">
       <div className="mx-auto size-12 rounded-full bg-muted flex items-center justify-center mb-4">
         <Icon className="size-5 text-muted-foreground" />
       </div>

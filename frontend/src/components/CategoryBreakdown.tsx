@@ -21,16 +21,16 @@ export function CategoryBreakdown() {
   ];
 
   return (
-    <div className="bg-academic p-6 rounded-2xl text-white">
+    <div className="bg-academic p-6 rounded-lg text-primary-foreground">
       <h3 className="font-bold mb-4">Intelligence Summary</h3>
       <div className="space-y-3">
         {rows.map((r) => (
           <div key={r.label} className="space-y-1.5">
             <div className="flex justify-between items-center text-xs">
-              <span className="text-white/60">{r.label}</span>
-              <span className="font-mono">{r.pct}%</span>
+              <span className="text-primary-foreground/75">{r.label}</span>
+              <span className="font-sans">{r.pct}%</span>
             </div>
-            <div className="h-1.5 bg-white/10 rounded-full overflow-hidden">
+            <div className="h-1.5 bg-primary-foreground/10 rounded-full overflow-hidden">
               <div className={`${r.color} h-full`} style={{ width: `${r.pct}%` }} />
             </div>
           </div>

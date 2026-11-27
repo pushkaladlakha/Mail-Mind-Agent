@@ -31,7 +31,7 @@ export function AppSidebar() {
           <div className="size-8 bg-accent rounded-lg flex items-center justify-center text-accent-foreground font-bold">
             M
           </div>
-          <h1 className="font-bold text-lg tracking-tight">Mail Mind</h1>
+          <h1 className="font-normal text-lg tracking-tight">Mail Mind</h1>
         </Link>
       </div>
 
@@ -58,8 +58,8 @@ export function AppSidebar() {
       </nav>
 
       <div className="p-4 border-t border-border">
-        <div className="bg-academic rounded-xl p-4 text-white">
-          <p className="text-xs text-white/60 mb-1">Account sync</p>
+        <div className="bg-academic rounded-md p-4 text-primary-foreground">
+          <p className="text-xs text-primary-foreground/75 mb-1">Account sync</p>
           <p className="text-sm font-medium truncate">{displayEmail}</p>
         </div>
       </div>

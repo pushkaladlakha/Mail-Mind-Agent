@@ -16,7 +16,7 @@ function LowPriorityPage() {
   return (
     <div className="p-4 md:p-8 max-w-4xl mx-auto space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Low Priority</h1>
+        <h1 className="text-4xl font-normal tracking-tight">Low Priority</h1>
         <p className="text-sm text-muted-foreground mt-1">
           Newsletters, promos, and ambient updates. One-line summaries only.
         </p>

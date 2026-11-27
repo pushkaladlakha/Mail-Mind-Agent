@@ -46,8 +46,8 @@ export function classifyEmail(subject: string, body: string): EmailCategory {
   return isImportant ? "important" : "low_priority";
 }
 
-// 3. Mock Gemini large language model summarizer
-export function summarizeWithGemini(
+// 3. Demo-mode summarizer: canned output by keyword, no model call
+export function summarizeDemoEmail(
   subject: string,
   sender: string,
   cleanedBody: string,

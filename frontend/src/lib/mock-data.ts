@@ -5,6 +5,8 @@ export interface ExtractedDate {
   date: string; // ISO
   label: string;
   location?: string;
+  /** Date-only deadline: `date` is the end of that day locally; show no clock time. */
+  allDay?: boolean;
 }
 
 export interface Email {
@@ -20,6 +22,11 @@ export interface Email {
   extractedDates: ExtractedDate[];
   tags: string[];
   unread: boolean;
+  deleted?: boolean;
+  actions?: string[];
+  /** Stage 2's yes/no on whether the email asks the student to do something. */
+  actionRequired?: boolean;
+  trace?: { regex?: string; latency?: number; throughput?: number };
   priorityScore: number; // 0–100
   mlPrediction?: string;
   mlConfidence?: number;

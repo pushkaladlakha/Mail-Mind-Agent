@@ -1,0 +1,368 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-26T21:31:12.888860+00:00",
+  "title": "Design System: Mail Mind",
+  "extensions": {
+    "colorMeta": {
+      "forest": {
+        "displayName": "Forest",
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.0274 165.4)",
+          "oklch(26% 0.0440 165.4)",
+          "oklch(38% 0.0562 165.4)",
+          "oklch(49% 0.0604 165.4)",
+          "oklch(61% 0.0568 165.4)",
+          "oklch(72% 0.0465 165.4)",
+          "oklch(84% 0.0291 165.4)",
+          "oklch(95% 0.0094 165.4)"
+        ]
+      },
+      "forest-hover": {
+        "displayName": "Forest Hover",
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.0226 165.9)",
+          "oklch(26% 0.0362 165.9)",
+          "oklch(38% 0.0462 165.9)",
+          "oklch(49% 0.0497 165.9)",
+          "oklch(61% 0.0468 165.9)",
+          "oklch(72% 0.0383 165.9)",
+          "oklch(84% 0.0240 165.9)",
+          "oklch(95% 0.0078 165.9)"
+        ]
+      },
+      "night-forest": {
+        "displayName": "Night Forest",
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.0377 164.9)",
+          "oklch(26% 0.0606 164.9)",
+          "oklch(38% 0.0773 164.9)",
+          "oklch(49% 0.0831 164.9)",
+          "oklch(61% 0.0782 164.9)",
+          "oklch(72% 0.0641 164.9)",
+          "oklch(84% 0.0401 164.9)",
+          "oklch(95% 0.0130 164.9)"
+        ]
+      },
+      "night-forest-hover": {
+        "displayName": "Night Forest Hover",
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.0421 164.7)",
+          "oklch(26% 0.0675 164.7)",
+          "oklch(38% 0.0861 164.7)",
+          "oklch(49% 0.0926 164.7)",
+          "oklch(61% 0.0872 164.7)",
+          "oklch(72% 0.0714 164.7)",
+          "oklch(84% 0.0446 164.7)",
+          "oklch(95% 0.0145 164.7)"
+        ]
+      },
+      "warm-paper": {
+        "displayName": "Warm Paper",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0025 95.1)",
+          "oklch(26% 0.0039 95.1)",
+          "oklch(38% 0.0050 95.1)",
+          "oklch(49% 0.0054 95.1)",
+          "oklch(61% 0.0051 95.1)",
+          "oklch(72% 0.0042 95.1)",
+          "oklch(84% 0.0026 95.1)",
+          "oklch(95% 0.0008 95.1)"
+        ]
+      },
+      "white-sheet": {
+        "displayName": "White Sheet",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0000 89.9)",
+          "oklch(26% 0.0000 89.9)",
+          "oklch(38% 0.0000 89.9)",
+          "oklch(49% 0.0000 89.9)",
+          "oklch(61% 0.0000 89.9)",
+          "oklch(72% 0.0000 89.9)",
+          "oklch(84% 0.0000 89.9)",
+          "oklch(95% 0.0000 89.9)"
+        ]
+      },
+      "ink": {
+        "displayName": "Ink",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0018 106.7)",
+          "oklch(26% 0.0028 106.7)",
+          "oklch(38% 0.0036 106.7)",
+          "oklch(49% 0.0039 106.7)",
+          "oklch(61% 0.0037 106.7)",
+          "oklch(72% 0.0030 106.7)",
+          "oklch(84% 0.0019 106.7)",
+          "oklch(95% 0.0006 106.7)"
+        ]
+      },
+      "pencil": {
+        "displayName": "Pencil",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0036 97.5)",
+          "oklch(26% 0.0058 97.5)",
+          "oklch(38% 0.0073 97.5)",
+          "oklch(49% 0.0079 97.5)",
+          "oklch(61% 0.0074 97.5)",
+          "oklch(72% 0.0061 97.5)",
+          "oklch(84% 0.0038 97.5)",
+          "oklch(95% 0.0012 97.5)"
+        ]
+      },
+      "hairline": {
+        "displayName": "Hairline",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0018 106.7)",
+          "oklch(26% 0.0028 106.7)",
+          "oklch(38% 0.0036 106.7)",
+          "oklch(49% 0.0039 106.7)",
+          "oklch(61% 0.0037 106.7)",
+          "oklch(72% 0.0030 106.7)",
+          "oklch(84% 0.0019 106.7)",
+          "oklch(95% 0.0006 106.7)"
+        ]
+      },
+      "charcoal": {
+        "displayName": "Charcoal",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0009 106.6)",
+          "oklch(26% 0.0015 106.6)",
+          "oklch(38% 0.0019 106.6)",
+          "oklch(49% 0.0020 106.6)",
+          "oklch(61% 0.0019 106.6)",
+          "oklch(72% 0.0015 106.6)",
+          "oklch(84% 0.0010 106.6)",
+          "oklch(95% 0.0003 106.6)"
+        ]
+      },
+      "night-sheet": {
+        "displayName": "Night Sheet",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0017 106.7)",
+          "oklch(26% 0.0028 106.7)",
+          "oklch(38% 0.0035 106.7)",
+          "oklch(49% 0.0038 106.7)",
+          "oklch(61% 0.0036 106.7)",
+          "oklch(72% 0.0029 106.7)",
+          "oklch(84% 0.0018 106.7)",
+          "oklch(95% 0.0006 106.7)"
+        ]
+      },
+      "night-ink": {
+        "displayName": "Night Ink",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0031 97.4)",
+          "oklch(26% 0.0049 97.4)",
+          "oklch(38% 0.0063 97.4)",
+          "oklch(49% 0.0067 97.4)",
+          "oklch(61% 0.0063 97.4)",
+          "oklch(72% 0.0052 97.4)",
+          "oklch(84% 0.0032 97.4)",
+          "oklch(95% 0.0011 97.4)"
+        ]
+      },
+      "night-pencil": {
+        "displayName": "Night Pencil",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0040 98.9)",
+          "oklch(26% 0.0064 98.9)",
+          "oklch(38% 0.0081 98.9)",
+          "oklch(49% 0.0087 98.9)",
+          "oklch(61% 0.0082 98.9)",
+          "oklch(72% 0.0067 98.9)",
+          "oklch(84% 0.0042 98.9)",
+          "oklch(95% 0.0014 98.9)"
+        ]
+      },
+      "night-hairline": {
+        "displayName": "Night Hairline",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0031 97.4)",
+          "oklch(26% 0.0049 97.4)",
+          "oklch(38% 0.0063 97.4)",
+          "oklch(49% 0.0067 97.4)",
+          "oklch(61% 0.0063 97.4)",
+          "oklch(72% 0.0052 97.4)",
+          "oklch(84% 0.0032 97.4)",
+          "oklch(95% 0.0011 97.4)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Desktop landing wordmark."
+      },
+      "display-mobile": {
+        "displayName": "Display Mobile",
+        "purpose": "Phone landing wordmark."
+      },
+      "reader-title": {
+        "displayName": "Reader Title",
+        "purpose": "Inbox heading and reading subject."
+      },
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "Inbox rail brand."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "UI and reading copy."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Times, counts, and secondary labels."
+      },
+      "landing-action": {
+        "displayName": "Landing Action",
+        "purpose": "Branded landing control."
+      },
+      "metric": {
+        "displayName": "Metric",
+        "purpose": "RF confidence and model telemetry."
+      }
+    },
+    "shadows": [
+      {
+        "name": "Showcase bezel",
+        "value": "0 18px 42px -28px rgba(7, 13, 10, 0.6)",
+        "purpose": "Lift the interface preview off the landing canvas."
+      }
+    ],
+    "motion": [
+      {
+        "name": "Shared easing",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Ease controls and reading transitions into place."
+      },
+      {
+        "name": "Workspace controls",
+        "value": "150ms",
+        "purpose": "Hover and focus color transitions."
+      },
+      {
+        "name": "Reading transition",
+        "value": "360ms",
+        "purpose": "Reveal the newly selected message."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "Inbox compact rail",
+        "value": "900px"
+      },
+      {
+        "name": "Inbox single pane",
+        "value": "780px"
+      },
+      {
+        "name": "Showcase rail hidden",
+        "value": "950px"
+      },
+      {
+        "name": "Showcase stacked",
+        "value": "767px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Landing action",
+      "kind": "button",
+      "refersTo": "landing-action",
+      "description": "Branded entry to the inbox.",
+      "html": "<button class=\"ds-cta\" type=\"button\">Open Inbox</button>",
+      "css": ".ds-cta{font-family:var(--ui,\"Instrument Sans\",system-ui,sans-serif);height:34px;padding:0 14px;border:0;border-radius:8px;background:var(--forest,#1e4d3b);color:white;font-size:12.5px;font-weight:500;cursor:pointer;transition:transform .3s,background .3s}.ds-cta:hover{background:var(--forest-hover,#163b2d);transform:translateY(-1px)}.ds-cta:focus-visible{outline:2px solid var(--forest,#1e4d3b);outline-offset:4px}"
+    },
+    {
+      "name": "Toolbar action",
+      "kind": "button",
+      "refersTo": "toolbar-action",
+      "description": "Compact icon control in the workspace bar.",
+      "html": "<button type=\"button\" class=\"ds-tool\" aria-label=\"Sync mail\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M3 12a9 9 0 0 1 15-6l3 3m0-6v6h-6M21 12a9 9 0 0 1-15 6l-3-3m0 6v-6h6\"/></svg></button>",
+      "css": ".ds-tool{display:grid;place-items:center;width:32px;height:32px;border:none;border-radius:8px;color:var(--foreground,#171715);background:transparent;cursor:pointer}.ds-tool:hover{background:var(--background,#f7f6f2)}.ds-tool:focus-visible{outline:2px solid var(--muted-foreground,#64635e);outline-offset:-2px}"
+    },
+    {
+      "name": "Priority bucket",
+      "kind": "nav",
+      "refersTo": "bucket-link",
+      "description": "Rail item with a priority signal and unread count.",
+      "html": "<button class=\"ds-bucket\" aria-current=\"page\"><span class=\"ds-bars\" aria-hidden=\"true\"><i></i><i></i><i></i><i></i></span>Academic <small>7</small></button>",
+      "css": ".ds-bucket{font-family:var(--ui,\"Instrument Sans\",system-ui,sans-serif);display:flex;align-items:center;gap:12px;min-height:36px;width:100%;padding:0 12px;border:1px solid var(--border,rgba(23,23,21,.08));border-radius:8px;color:var(--foreground,#171715);background:var(--surface,#fff);font-size:14px;cursor:pointer}.ds-bucket small{margin-left:auto;color:var(--muted-foreground,#64635e);font-size:12px}.ds-bucket:hover{background:var(--background,#f7f6f2)}.ds-bucket:focus-visible{outline:2px solid var(--muted-foreground,#64635e);outline-offset:-2px}.ds-bars{display:inline-flex;justify-content:space-between;align-items:flex-end;width:14px;height:14px}.ds-bars i{width:2px;border-radius:1px;background:currentColor}.ds-bars i:nth-child(1){height:4px}.ds-bars i:nth-child(2){height:7px}.ds-bars i:nth-child(3){height:10px}.ds-bars i:nth-child(4){height:13px;opacity:.22}"
+    },
+    {
+      "name": "Search field",
+      "kind": "input",
+      "refersTo": "search-field",
+      "description": "Mailbox search with a quiet resting border.",
+      "html": "<label class=\"ds-search\"><svg aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.35-4.35\"/></svg><input aria-label=\"Search mail\" placeholder=\"Search mail...\"></label>",
+      "css": ".ds-search{font-family:var(--ui,\"Instrument Sans\",system-ui,sans-serif);display:flex;align-items:center;gap:8px;height:36px;padding:0 12px;background:var(--surface,#fff);border:1px solid var(--border,rgba(23,23,21,.08));border-radius:8px;color:var(--muted-foreground,#64635e)}.ds-search:focus-within{border-color:var(--muted-foreground,#64635e)}.ds-search input{font-family:var(--ui,\"Instrument Sans\",system-ui,sans-serif);width:100%;min-width:0;color:var(--foreground,#171715);font-size:14px;border:0;outline:none;background:transparent}"
+    },
+    {
+      "name": "Category badge",
+      "kind": "chip",
+      "refersTo": "category-chip",
+      "description": "Priority signal beside the original subject.",
+      "html": "<span class=\"ds-category\"><span class=\"ds-bars\" aria-hidden=\"true\"><i></i><i></i><i></i><i></i></span>Academic</span>",
+      "css": ".ds-category{font-family:var(--ui,\"Instrument Sans\",system-ui,sans-serif);display:inline-flex;align-items:center;gap:4px;padding:4px 8px 4px 4px;border:1px solid var(--border,rgba(23,23,21,.08));border-radius:6px;font-size:12px;font-weight:500;color:var(--muted-foreground,#64635e)}.ds-bars{display:inline-flex;justify-content:space-between;align-items:flex-end;width:14px;height:14px}.ds-bars i{width:2px;border-radius:1px;background:currentColor}.ds-bars i:nth-child(1){height:4px}.ds-bars i:nth-child(2){height:7px}.ds-bars i:nth-child(3){height:10px}.ds-bars i:nth-child(4){height:13px;opacity:.22}.ds-category .ds-bars{transform:scale(.75)}"
+    },
+    {
+      "name": "Summary sheet",
+      "kind": "card",
+      "refersTo": "summary-card",
+      "description": "Structured extraction with a keyboard-operable trace disclosure.",
+      "html": "<section class=\"ds-summary\"><h3>Summary</h3><small>Action items</small><p>Confirm your course choices on the academic portal.</p><small>Deadlines</small><p>26 Nov · 5 PM</p><details><summary>Pipeline trace</summary><code>RF 0.96 · 4.8ms</code></details></section>",
+      "css": ".ds-summary{font-family:var(--ui,\"Instrument Sans\",system-ui,sans-serif);background:var(--surface,#fff);color:var(--foreground,#171715);font-size:14px;border:1px solid var(--border,rgba(23,23,21,.08));border-radius:12px;overflow:hidden}.ds-summary h3{font:500 14px/1.4 var(--ui,system-ui);margin:16px 16px 8px}.ds-summary small,.ds-summary p{display:block;margin:4px 16px 8px}.ds-summary small,.ds-summary summary{color:var(--muted-foreground,#64635e);font-size:12px}.ds-summary details{border-top:1px solid var(--border,rgba(23,23,21,.08))}.ds-summary summary{padding:12px 16px;cursor:pointer}.ds-summary summary:hover{background:var(--background,#f7f6f2)}.ds-summary summary:focus-visible{outline:2px solid var(--muted-foreground,#64635e);outline-offset:-2px}.ds-summary code{display:block;padding:0 16px 12px;font:12px var(--mono,monospace)}"
+    },
+    {
+      "name": "Selected queue row",
+      "kind": "custom",
+      "refersTo": "selected-message",
+      "description": "The message currently open in the inspector.",
+      "html": "<button class=\"ds-row\" aria-pressed=\"true\"><b>Academic Office</b><time>10:42</time><strong>Course pre-registration deadline</strong><span>Confirm your spring course choices.</span><code>96%</code></button>",
+      "css": ".ds-row{font-family:var(--ui,\"Instrument Sans\",system-ui,sans-serif);position:relative;display:grid;grid-template-columns:1fr auto;gap:2px 8px;width:100%;padding:10px 24px 10px 24px;text-align:left;color:var(--foreground,#171715);background:var(--background,#f7f6f2);border:0;border-bottom:1px solid var(--border,rgba(23,23,21,.08));cursor:pointer}.ds-row::before{content:\"\";position:absolute;inset:0 auto 0 0;width:2px;background:var(--forest,#1e4d3b)}.ds-row strong{grid-column:1/-1;font-size:14px;font-weight:500}.ds-row time,.ds-row code,.ds-row span{color:var(--muted-foreground,#64635e)}.ds-row time{font-size:12px}.ds-row span{font-size:13px}.ds-row code{font:12px var(--mono,monospace)}.ds-row:hover{background:var(--background,#f7f6f2)}.ds-row:focus-visible{outline:2px solid var(--muted-foreground,#64635e);outline-offset:-2px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Campus Desk",
+    "overview": "A student can move from a row of campus mail to one sentence they need to act on. A serif subject establishes what they are reading. Sender, time, and model confidence sit on quieter lines, so the subject keeps its place when the selection changes.\n\nSurfaces feel paper-like and tactile. A fine border marks the edge of a search field, a pane, or a sheet of extracted facts. The public landing page gives the same typography more room and uses motion to explain how a message passes through the system.",
+    "keyCharacteristics": [
+      "Warm paper in light mode and charcoal in dark mode",
+      "Forest marks for actions and selection",
+      "Editorial subjects, compact controls, and aligned metadata"
+    ],
+    "rules": [
+      {
+        "name": "Selection",
+        "body": "Pair the forest selection mark with a change in surface or text weight.",
+        "section": "colors"
+      },
+      {
+        "name": "Reading measure",
+        "body": "Align the subject, sender, summary, and original message to the same reading column.",
+        "section": "layout"
+      }
+    ],
+    "dos": [
+      "Do keep a deadline and its source email within the same reading flow.",
+      "Do use neutral text labels alongside priority signals and keep keyboard focus visible."
+    ],
+    "donts": [
+      "Don’t assign a decorative color to each priority bucket.",
+      "Don’t carry the landing shader, card tilt, or particle animation into routine inbox controls."
+    ]
+  }
+}

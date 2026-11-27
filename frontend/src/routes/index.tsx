@@ -1,250 +1,489 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, Calendar, Filter, Sparkles, Shield, Bookmark, Eye } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useAuth } from "@/hooks/useAuth";
+import { landingMessages } from "@/lib/landing-samples";
+import { loopOffset, useLandingMotion } from "@/components/landing-motion";
+import { WavesShaderBg } from "@/components/ui/waves-shader-bg";
+import { ParticleTitle } from "@/components/ui/particle-title";
+import "@/components/landing.css";
+import { InterfacePreview } from "@/components/InterfacePreview";
 
 export const Route = createFileRoute("/")({
+  ssr: false,
   head: () => ({
     meta: [
-      { title: "Mail Mind — IIT Webmail Intelligence" },
+      { title: "Mail Mind · Campus email triage" },
       {
         name: "description",
-        content:
-          "An intelligent triage layer for your college inbox. Extract deadlines, summarize lectures, archive the noise.",
-      },
-      { property: "og:title", content: "Mail Mind — IIT Webmail Intelligence" },
-      {
-        property: "og:description",
-        content: "Signal over noise. Academic mail, triaged.",
+        content: "Mail Mind sorts campus email and extracts deadlines and action items.",
       },
     ],
   }),
   component: Landing,
 });
 
-function Landing() {
+const sections = ["Pipeline", "Architecture", "Interface"];
+const stages = [
+  {
+    name: "Priority filter",
+    title: "Stage 1",
+    lines: [
+      "Regex rules and a Devanagari Unicode guard for Hindi circulars.",
+      "8,000-dimensional TF-IDF and a 200-tree random forest.",
+      "Batch processing scores mail 18× faster.",
+    ],
+    metric: "~5 ms",
+    caption: "per email",
+  },
+  {
+    name: "Self-hosted language model",
+    title: "Stage 2",
+    lines: [
+      "Self-hosted, domain-adapted Gemma 3 4B.",
+      "Continued pretraining and supervised fine-tuning on campus language.",
+      "Strict JSON summaries, deadlines and action items for English, Hindi and Hinglish mail.",
+    ],
+    metric: "4B",
+    caption: "model parameters",
+  },
+  {
+    name: "Priority inbox",
+    title: "Inbox",
+    lines: [
+      "Urgent, Academic, Admin and Low Priority buckets.",
+      "Cached summaries alongside the original message.",
+      "Move through mail with J and K. Press / to search.",
+    ],
+    metric: "J / K",
+    caption: "next / previous",
+  },
+];
+const journey = [
+  ["Every campus email", "Course updates, hostel circulars, and Hindi notices in one place."],
+  ["5ms ML triage", "Regex, TF-IDF, and Random Forest separate urgent mail from noise."],
+  ["Clear action items", "Self-hosted Gemma 3 4B extracts summaries and deadlines."],
+];
+const terms = [
+  "Academic",
+  "Deadlines",
+  "Administration",
+  "Placements",
+  "Campus events",
+  "Circulars",
+];
+const targets = [8000, 200, 18];
+const manifest = [
+  "Campus inboxes bury real deadlines in noise.",
+  "Mail Mind filters every email in 5ms and shows what matters.",
+];
+const cssOffset = (d: number) => ({ "--d": d }) as CSSProperties;
+function Roll({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-screen bg-background relative overflow-hidden bg-[linear-gradient(to_right,#00000004_1px,transparent_1px),linear-gradient(to_bottom,#00000004_1px,transparent_1px)] bg-[size:4rem_4rem]">
-      {/* Background Glowing Ambient Blobs */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden z-0">
-        <div className="absolute -top-40 -left-40 w-[35rem] h-[35rem] rounded-full bg-academic/10 blur-[120px] animate-blob-1" />
-        <div className="absolute top-[20%] -right-40 w-[40rem] h-[40rem] rounded-full bg-accent/10 blur-[130px] animate-blob-2" />
-        <div className="absolute -bottom-40 left-[20%] w-[35rem] h-[35rem] rounded-full bg-emerald-500/5 blur-[120px] animate-blob-3" />
-      </div>
-
-      {/* Nav */}
-      <nav className="max-w-6xl mx-auto px-6 h-20 flex items-center justify-between relative z-10">
-        <div className="flex items-center gap-3">
-          <div className="size-10 bg-academic text-white rounded-xl flex items-center justify-center font-bold shadow-md shadow-academic/20 transition-all hover:scale-105">
-            M
-          </div>
-          <span className="font-extrabold text-lg tracking-tight bg-gradient-to-r from-foreground to-foreground/80 bg-clip-text text-transparent">
-            Mail Mind
-          </span>
-        </div>
-        <Link
-          to="/connect"
-          className="text-sm font-bold text-academic border border-academic/20 bg-academic/5 px-5 py-2 rounded-full hover:bg-academic hover:text-white transition-all duration-300 shadow-sm cursor-pointer"
-        >
-          Sign In
-        </Link>
-      </nav>
-
-      {/* Hero */}
-      <section className="max-w-6xl mx-auto px-6 pt-16 md:pt-24 pb-20 relative z-10">
-        <div className="max-w-3xl text-left">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-academic/10 text-academic text-xs font-bold uppercase tracking-[0.18em] mb-8 border border-academic/10 animate-fade-in shadow-sm">
-            <Sparkles className="size-3.5" />
-            IIT Webmail Intelligence
-          </div>
-          <h1 className="text-5xl md:text-7xl font-extrabold tracking-tight leading-[1.02] text-balance">
-            Signal over noise. <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-academic via-accent to-amber-600">
-              Academic mail, triaged.
+    <span className="cr-roll">
+      <span>{children}</span>
+      <span aria-hidden="true">{children}</span>
+    </span>
+  );
+}
+function Digits({ value, digits }: { value: number; digits: number }) {
+  return (
+    <span className="cr-odo" aria-label={String(value)}>
+      {String(value)
+        .padStart(digits, "0")
+        .split("")
+        .map((n, i) => (
+          <span className="cr-odo-col" aria-hidden="true" key={i}>
+            <span style={{ transform: `translateY(-${Number(n) * 10}%)` }}>
+              {Array.from("0123456789", (k) => (
+                <span key={k}>{k}</span>
+              ))}
             </span>
-          </h1>
-          <p className="text-base md:text-lg text-muted-foreground mt-8 max-w-[55ch] text-pretty leading-relaxed">
-            An intelligent sorting layer for your college inbox. We extract deadlines, summarize announcements, and archive the noise so you can focus on what matters.
-          </p>
-          <div className="mt-12 flex flex-wrap items-center gap-5">
-            <Link
-              to="/connect"
-              className="inline-flex items-center gap-2 bg-academic text-white px-7 py-4 rounded-xl text-sm font-extrabold shadow-lg shadow-academic/30 hover:opacity-95 transition-all hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] cursor-pointer"
-            >
-              Connect IIT Mail
-              <ArrowRight className="size-4" />
-            </Link>
-            <Link
-              to="/connect"
-              className="inline-flex items-center gap-2 bg-surface border border-border text-foreground hover:bg-muted/50 px-7 py-4 rounded-xl text-sm font-extrabold shadow-sm transition-all active:scale-[0.99] cursor-pointer"
-            >
-              Explore Demo Mode
-            </Link>
+          </span>
+        ))}
+    </span>
+  );
+}
+function Landing() {
+  const root = useRef<HTMLDivElement>(null);
+  const counts = useLandingMotion(root, targets);
+  const waveSlices = useRef<(HTMLCanvasElement | null)[]>([]);
+  const copyWaveSlices = useCallback((source: HTMLCanvasElement) => {
+    // Each folding face samples its part of the same frame before WebGL presents it.
+    const ratio = source.width / source.clientWidth;
+    for (const slice of waveSlices.current) {
+      const face = slice?.parentElement;
+      if (!slice || !face) continue;
+      const width = Math.max(1, Math.round(face.clientWidth * ratio));
+      if (slice.width !== width) slice.width = width;
+      if (slice.height !== source.height) slice.height = source.height;
+      const offset = -parseFloat(face.style.getPropertyValue("--sheet-x")) * ratio;
+      slice
+        .getContext("2d")
+        ?.drawImage(source, offset, 0, width, source.height, 0, 0, width, source.height);
+    }
+  }, []);
+  const [clock, setClock] = useState("");
+  const [work, setWork] = useState(0);
+  const [sample, setSample] = useState(0);
+  const { user, enterDemoMode } = useAuth();
+  const navigate = useNavigate();
+  const dest = user ? "/dashboard" : "/connect";
+  const message = landingMessages[sample];
+  const json = JSON.stringify(
+    {
+      summary: message.stage.summary,
+      category: message.stage.category,
+      deadline: message.extractedDates[0]?.date.slice(0, 10) ?? null,
+      action_required: message.actionRequired,
+    },
+    null,
+    2,
+  );
+  useEffect(() => {
+    const format = new Intl.DateTimeFormat("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone: "Asia/Kolkata",
+    });
+    const tick = () => setClock(format.format(new Date()));
+    tick();
+    const id = window.setInterval(tick, 15000);
+    return () => window.clearInterval(id);
+  }, []);
+  const navLinks = sections.map((s) => (
+    <a key={s} href={"#" + s.toLowerCase()}>
+      <Roll>{s}</Roll>
+    </a>
+  ));
+  const inboxLink = (label: string) => (
+    <Link className="cr-btn" to={dest}>
+      <Roll>{label}</Roll>
+    </Link>
+  );
+  return (
+    <div
+      className="cr-root"
+      ref={root}
+      onClick={(event) => {
+        if (
+          event.defaultPrevented ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        )
+          return;
+        const anchor = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[href^="#"]');
+        const section = anchor && document.getElementById(anchor.hash.slice(1));
+        if (section) {
+          event.preventDefault();
+          section.scrollIntoView({
+            behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+              ? "instant"
+              : "smooth",
+          });
+        }
+      }}
+    >
+      <div className="cr-navwrap">
+        <nav className="cr-nav" aria-label="Main navigation">
+          <a className="cr-logo" href="#top">
+            Mail Mind.
+          </a>
+          <div className="cr-links">{navLinks}</div>
+          {inboxLink(user ? "Open Inbox" : "Sign In")}
+        </nav>
+      </div>
+      <main>
+        <section className="cr-hero" id="top">
+          <div className="cr-hero-card">
+            <WavesShaderBg className="pointer-events-none absolute inset-0 z-0 h-full w-full" />
+            <div className="cr-wave-scrim" aria-hidden="true" />
+            <div className="cr-hero-copy">
+              <h1 className="cr-hero-title text-5xl tracking-tight md:text-7xl">Mail Mind</h1>
+              <ParticleTitle
+                text="Sort campus mail. Find deadlines."
+                className="h-[110px] max-w-3xl md:h-[140px]"
+              />
+              <p className="cr-hero-description cr-in-word" style={{ animationDelay: ".95s" }}>
+                A fast ML filter flags important emails and a self-hosted model extracts action
+                items.
+              </p>
+            </div>
+            <div className="cr-hero-foot">
+              <time>{clock}</time>
+              <a className="cr-explore" href="#overview">
+                <span>Scroll to Explore</span>
+                <span aria-hidden="true">Scroll to Explore</span>
+              </a>
+              <span>IITD, IST</span>
+            </div>
           </div>
-        </div>
-
-        {/* Feature Bento Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-24">
-          {[
-            {
-              icon: Filter,
-              title: "Auto-Triage Flow",
-              body: "Every email scored and classified into academic priorities or low-priority feeds instantly.",
-              color: "text-blue-600 bg-blue-500/10 border-blue-500/10",
-            },
-            {
-              icon: Calendar,
-              title: "Deadline Extraction",
-              body: "Exams, submissions, and event details intelligently extracted and pushed to your Google Calendar.",
-              color: "text-amber-600 bg-amber-500/10 border-amber-500/10",
-            },
-            {
-              icon: Sparkles,
-              title: "AI Snippet Summaries",
-              body: "Saves hours with two-line summaries for rapid scanning, plus key action items highlighted.",
-              color: "text-emerald-600 bg-emerald-500/10 border-emerald-500/10",
-            },
-          ].map((f) => (
-            <div
-              key={f.title}
-              className="bg-surface/80 backdrop-blur-md p-8 rounded-3xl border border-border/80 shadow-sm hover:shadow-[0_20px_40px_-15px_oklch(0.52_0.07_55_/_0.12)] hover:-translate-y-1 transition-all duration-300 flex flex-col items-start text-left"
-            >
-              <div className={`size-12 rounded-2xl flex items-center justify-center mb-6 border ${f.color}`}>
-                <f.icon className="size-5" />
-              </div>
-              <h3 className="font-extrabold text-lg text-foreground">{f.title}</h3>
-              <p className="text-sm text-muted-foreground mt-3 leading-relaxed">{f.body}</p>
-            </div>
-          ))}
-        </div>
-
-        {/* Premium Dashboard Preview Slab */}
-        <div className="mt-28 rounded-3xl border border-border/80 bg-surface/60 backdrop-blur-xl shadow-2xl shadow-academic/10 overflow-hidden relative group">
-          <div className="px-6 py-4 border-b border-border/80 bg-surface/80 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-2">
-              <span className="size-3 rounded-full bg-red-400" />
-              <span className="size-3 rounded-full bg-yellow-400" />
-              <span className="size-3 rounded-full bg-green-400" />
-              <span className="ml-3 text-xs font-semibold font-mono text-muted-foreground bg-background px-3 py-1 rounded-full border border-border/50">
-                mailmind.iitd.ac.in/dashboard
-              </span>
-            </div>
-            <div className="hidden sm:flex items-center gap-1.5 text-xs text-muted-foreground font-semibold">
-              <Shield className="size-3.5 text-success" />
-              Secure TLS Session Active
-            </div>
-          </div>
-          
-          <div className="grid grid-cols-12 gap-6 p-6 md:p-8 bg-background/50">
-            {/* Mock Sidebar */}
-            <div className="col-span-3 hidden md:flex flex-col gap-2 border-r border-border/60 pr-6">
-              {[
-                { name: "Dashboard", count: "12", active: true },
-                { name: "Important", count: "4" },
-                { name: "Low Priority", count: "8" },
-                { name: "Google Calendar" },
-                { name: "Deleted Trash" },
-              ].map((l) => (
-                <div
-                  key={l.name}
-                  className={`px-4 py-2.5 rounded-xl text-xs font-bold flex justify-between items-center transition-all ${
-                    l.active
-                      ? "bg-academic text-white shadow-md shadow-academic/10"
-                      : "text-muted-foreground hover:bg-surface hover:text-foreground"
-                  }`}
-                >
-                  <span>{l.name}</span>
-                  {l.count && (
-                    <span className={`text-[10px] px-2 py-0.5 rounded-full ${l.active ? "bg-white/20 text-white" : "bg-muted text-muted-foreground border border-border"}`}>
-                      {l.count}
+        </section>
+        <section className="cr-manifesto cr-dots" id="overview">
+          <div className="cr-mstage">
+            <p className="cr-mtext" aria-label={manifest.join(" ")}>
+              {manifest.map((line) => (
+                <span className="cr-manifest-line" aria-hidden="true" key={line}>
+                  {line.split(" ").map((word, i) => (
+                    <span className="cr-word" key={i}>
+                      {word}{" "}
                     </span>
-                  )}
+                  ))}
+                </span>
+              ))}
+            </p>
+            <ul className="cr-topics" aria-label="Campus email topics">
+              {terms.map((term) => (
+                <li key={term}>{term}</li>
+              ))}
+            </ul>
+          </div>
+        </section>
+        <section className="cr-journey cr-dots">
+          <div className="cr-jstage">
+            <h2 className="cr-h2 cr-jtitle">How Mail Mind works</h2>
+            <div className="cr-jcards">
+              {journey.map(([name, desc], i) => (
+                <div className="cr-panel" key={name}>
+                  <div className="cr-flip">
+                    <div className="cr-face cr-front" aria-hidden="true">
+                      {i === 1 ? (
+                        <WavesShaderBg className="cr-wave-sheet" onFrame={copyWaveSlices} />
+                      ) : (
+                        <canvas
+                          className="cr-wave-slice"
+                          ref={(node) => {
+                            waveSlices.current[i] = node;
+                          }}
+                        />
+                      )}
+                    </div>
+                    <div className={"cr-face cr-back cr-tone-" + ["dark", "forest", "silver"][i]}>
+                      <div className="cr-back-in">
+                        <span>0{i + 1}</span>
+                        <svg
+                          className="cr-card-figure"
+                          viewBox="0 0 120 46"
+                          aria-hidden="true"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                          strokeLinejoin="round"
+                        >
+                          {i === 0 ? (
+                            <path d="M4 14h57v29H4z M4 14l28.5 17L61 14 M11 9h57v28 M18 4h57v28" />
+                          ) : i === 1 ? (
+                            <path d="M4 6h23l18 17h19 M4 23h37 M4 40h23l18-17 M65 12h42v23H65z M76 23l5 5 12-12" />
+                          ) : (
+                            <path d="M4 5h15v15H4z M7 12l3 3 6-7 M27 12h55 M4 28h15v15H4z M27 35h40" />
+                          )}
+                        </svg>
+                        <h3>{name}</h3>
+                        <p>{desc}</p>
+                        <button
+                          type="button"
+                          className="cr-read-card"
+                          aria-label={`Read card ${i + 1}: ${name}`}
+                          onClick={(event) => event.currentTarget.focus({ preventScroll: true })}
+                          onKeyDown={(event) => {
+                            if (event.key === "Escape") event.currentTarget.blur();
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </div>
                 </div>
               ))}
             </div>
-
-            {/* Mock Dashboard Stream */}
-            <div className="col-span-12 md:col-span-9 space-y-5 text-left">
-              {/* Mock Stat Panel */}
-              <div className="grid grid-cols-3 gap-4">
-                {[
-                  { l: "Scanned Today", v: "142", border: "border-border" },
-                  { l: "Important Streams", v: "04", a: true, border: "border-academic/30 shadow-sm" },
-                  { l: "Deadlines Extracted", v: "02", border: "border-border" },
-                ].map((s) => (
-                  <div key={s.l} className={`bg-surface/90 backdrop-blur-md p-4 rounded-2xl border ${s.border}`}>
-                    <div className="text-[9px] uppercase tracking-widest text-muted-foreground font-extrabold">
-                      {s.l}
-                    </div>
-                    <div className={`text-2xl md:text-3xl font-extrabold mt-1 tracking-tight ${s.a ? "text-academic" : "text-foreground"}`}>
-                      {s.v}
-                    </div>
+          </div>
+        </section>
+        <section className="cr-services" id="pipeline" data-nav-section>
+          <header className="cr-head">
+            <h2 className="cr-h2 cr-h2-lg">The pipeline</h2>
+            <p>Only flagged emails go to the language model.</p>
+          </header>
+          <div className="cr-rows">
+            {stages.map((s, i) => (
+              <article className="cr-row" key={s.name}>
+                <div className="cr-row-title">
+                  <span>{s.title}</span>
+                  <h3>{s.name}</h3>
+                </div>
+                <ul>
+                  {s.lines.map((l) => (
+                    <li key={l}>{l}</li>
+                  ))}
+                </ul>
+                <div className="cr-row-img">
+                  <div className={"mm-plate plate-" + i}>
+                    <strong>{s.metric}</strong>
+                    <small>{s.caption}</small>
                   </div>
-                ))}
-              </div>
-
-              {/* Mock Email Items */}
-              <div className="space-y-4">
-                {/* Email 1 */}
-                <div className="bg-surface/90 backdrop-blur-md p-5 rounded-2xl border border-academic/30 shadow-sm hover:scale-[1.005] transition-all relative overflow-hidden">
-                  <div className="absolute left-0 top-0 bottom-0 w-1 bg-academic" />
-                  <div className="flex justify-between items-start gap-4">
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[10px] font-extrabold text-academic bg-academic/10 px-2 py-0.5 rounded border border-academic/20 uppercase tracking-wider">
-                          Important
-                        </span>
-                        <span className="text-[10px] font-extrabold text-amber-600 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 uppercase tracking-wider">
-                          Submissions
-                        </span>
-                        <span className="text-xs font-bold text-foreground">Prof. Anil K. (CSE)</span>
-                      </div>
-                      <h4 className="font-extrabold text-sm md:text-base text-foreground mt-2">
-                        Mid-Semester Minor Examination Guidelines
-                      </h4>
-                      <p className="text-xs text-muted-foreground/80 mt-1.5 line-clamp-2 leading-relaxed">
-                        Dear students, please find attached the syllabus and exam instructions for the course. Mid-sem will happen in LH-121 at 9:00 AM sharp on Monday.
-                      </p>
-                      <div className="flex gap-4 mt-3 flex-wrap">
-                        <div className="text-[10px] font-bold text-amber-600 bg-amber-500/5 px-2 py-1 rounded border border-amber-500/10 flex items-center gap-1">
-                          <Calendar className="size-3" />
-                          Exam: Oct 14 at 9:00 AM (LH-121)
+                </div>
+              </article>
+            ))}
+          </div>
+          <a className="cr-btn cr-vision" href="#architecture">
+            <Roll>Trace a message</Roll>
+          </a>
+        </section>
+        <section className="cr-feat" id="architecture" data-nav-section>
+          <div className="cr-fstage">
+            <header className="cr-fhead">
+              <h2 className="cr-ftitle">Architecture</h2>
+              <ol className="cr-fsub cr-flow" aria-label="Email processing stages">
+                <li>
+                  <strong>Stage 1 · Priority filter</strong>
+                  <span>~5ms · Regex, TF-IDF, Random Forest + Hindi check</span>
+                </li>
+                <li>
+                  <strong>Stage 2 · Summarize</strong>
+                  <span>Self-hosted Gemma 3 4B</span>
+                </li>
+                <li>
+                  <strong>JSON output</strong>
+                  <span>Summary, category &amp; deadline</span>
+                </li>
+              </ol>
+            </header>
+            <div className="cr-fcar">
+              <div className="cr-ftrack">
+                {["Raw campus email", "Stage-1 trace", "Structured JSON"].map((title, i) => {
+                  const d = loopOffset(i, work, 3);
+                  return (
+                    <article
+                      key={title}
+                      className="cr-work"
+                      data-d={d === 0 ? "c" : "s"}
+                      style={cssOffset(d)}
+                      onClick={() => setWork(i)}
+                      aria-hidden={d !== 0}
+                    >
+                      <div className="cr-work-img">
+                        <div className="mm-message">
+                          <small>{title}</small>
+                          {i === 0 ? (
+                            <>
+                              <h3>{message.subject}</h3>
+                              <p>{message.sender}</p>
+                              <p>{message.bodySnippet.split("\n\n")[1]}</p>
+                            </>
+                          ) : i === 1 ? (
+                            <>
+                              <h3>{message.stage.prediction}</h3>
+                              <dl>
+                                {[
+                                  ["Regex hit", message.trace?.regex ?? "None"],
+                                  ["RF confidence", message.mlConfidence + "%"],
+                                  ["Inference latency", message.trace?.latency + " ms"],
+                                ].map(([k, v]) => (
+                                  <div key={k}>
+                                    <dt>{k}</dt>
+                                    <dd>{v}</dd>
+                                  </div>
+                                ))}
+                              </dl>
+                            </>
+                          ) : (
+                            <pre>{json}</pre>
+                          )}
                         </div>
                       </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Email 2 */}
-                <div className="bg-surface/60 backdrop-blur-md p-5 rounded-2xl border border-border shadow-sm opacity-85">
-                  <div className="flex justify-between items-start gap-4">
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[10px] font-extrabold text-muted-foreground bg-muted px-2 py-0.5 rounded border border-border uppercase tracking-wider">
-                          Low Priority
-                        </span>
-                        <span className="text-xs font-bold text-foreground">IITD Robotics Club</span>
-                      </div>
-                      <h4 className="font-extrabold text-sm md:text-base text-foreground mt-2">
-                        Weekly Robot Design Workshop & Meetup
-                      </h4>
-                      <p className="text-xs text-muted-foreground/80 mt-1.5 line-clamp-1 leading-relaxed">
-                        Hey bots! We are hosting a hands-on session building simple motor drivers this Friday in the lab.
-                      </p>
-                    </div>
-                  </div>
-                </div>
+                      <h3>{title}</h3>
+                    </article>
+                  );
+                })}
+                <button
+                  className="cr-arrow cr-prev"
+                  aria-label="Previous stage"
+                  onClick={() => setWork((work + 2) % 3)}
+                >
+                  ←
+                </button>
+                <button
+                  className="cr-arrow cr-next"
+                  aria-label="Next stage"
+                  onClick={() => setWork((work + 1) % 3)}
+                >
+                  →
+                </button>
               </div>
+              <label className="mm-select">
+                Sample message{" "}
+                <select value={sample} onChange={(e) => setSample(Number(e.target.value))}>
+                  {landingMessages.map((m, i) => (
+                    <option key={m.id} value={i}>
+                      {m.sender}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
           </div>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="max-w-6xl mx-auto px-6 py-12 border-t border-border/80 text-xs text-muted-foreground flex justify-between items-center relative z-10">
-        <div>© 2026 Mail Mind — IIT Webmail Intelligence</div>
-        <div className="font-mono bg-surface border border-border px-3 py-1 rounded-full text-[10px] font-bold shadow-sm">
-          v0.2 · secure auth release
-        </div>
-      </footer>
+        </section>
+        <InterfacePreview />
+        <section className="cr-contact">
+          <header className="cr-head">
+            <h2 className="cr-h2 cr-h2-lg">Filter specifications</h2>
+          </header>
+          <div className="cr-cgrid">
+            <div className="cr-people">
+              {["TF-IDF", "Random forest"].map((n, i) => (
+                <div className="cr-person" key={n}>
+                  <div className="mm-glyph">{i ? "⋔" : "≋"}</div>
+                  <h3>{n}</h3>
+                  <p>{i ? "Predict email priority" : "Measure term frequency"}</p>
+                </div>
+              ))}
+            </div>
+            <div className="cr-stats">
+              {["TF-IDF dimensions", "Decision trees", "Batched speedup"].map((t, i) => (
+                <div className="cr-stat" key={t}>
+                  <span className="cr-num">
+                    <Digits value={counts[i]} digits={String(targets[i]).length} />
+                    {i === 2 ? "×" : ""}
+                  </span>
+                  <h3>{t}</h3>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+        <section className="cr-ctawrap">
+          <div className="cr-cta">
+            <WavesShaderBg className="cr-cta-img pointer-events-none" />
+            <div className="cr-cta-text">
+              <h2>Open your campus inbox.</h2>
+              {inboxLink("Open Inbox")}
+            </div>
+            <footer className="cr-foot">
+              <a className="cr-logo" href="#top">
+                Mail Mind.
+              </a>
+              {!user && (
+                <button
+                  className="cr-mail"
+                  onClick={async () => {
+                    await enterDemoMode();
+                    await navigate({ to: "/dashboard" });
+                  }}
+                >
+                  Try sample inbox
+                </button>
+              )}
+              <div className="cr-flinks">{navLinks}</div>
+            </footer>
+          </div>
+        </section>
+      </main>
     </div>
   );
 }

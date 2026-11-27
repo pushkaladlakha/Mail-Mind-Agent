@@ -1,5 +1,5 @@
 [Unit]
-Description=Email AI Agent — polls IMAP, analyzes with Gemini, creates Calendar events
+Description=Email AI Agent — polls IMAP, summarises with the self-hosted LLM, creates Calendar events
 After=network-online.target
 Wants=network-online.target
 

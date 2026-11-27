@@ -54,7 +54,7 @@ def run_agent() -> None:
     One polling cycle:
     - Fetch unseen emails
     - Skip already-processed ones
-    - Analyze each with Gemini
+    - Summarise each with the self-hosted LLM (ai_analyzer.py)
     - Optionally create Calendar event
     - Save to DB
     - Log the run summary
@@ -122,11 +122,8 @@ def run_agent() -> None:
 
                 analysis, model_used = analyze_email(
                     email_data=email_data,
-                    api_key=_cfg["GEMINI_API_KEY"],
                     category=category,
                     attachment_infos=attachment_infos,
-                    student_name=_cfg.get("STUDENT_NAME", ""),
-                    student_entry_no=_cfg.get("STUDENT_ENTRY_NO", ""),
                 )
                 calendar_event_id = None
 

@@ -13,7 +13,7 @@ REQUIRED_VARS = [
     "IMAP_PORT",
     "IMAP_USER",
     "IMAP_PASSWORD",
-    "GEMINI_API_KEY",
+    "LLM_BASE_URL",           # self-hosted model; llm_client.py reads the other LLM_* vars
     "NEON_DATABASE_URL",
     "GOOGLE_CALENDAR_ID",
     "GOOGLE_CREDENTIALS_JSON",

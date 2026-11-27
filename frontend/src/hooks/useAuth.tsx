@@ -16,15 +16,21 @@ import {
   getDoc,
 } from "firebase/firestore";
 import { auth, db, firebaseConfigured } from "@/lib/firebase";
-import { emails as defaultEmails, Email, EmailCategory } from "@/lib/mock-data";
+import { sampleMail as defaultEmails } from "@/lib/triage";
+import type { EmailKind, Email, EmailCategory, ExtractedDate } from "@/lib/mock-data";
 import {
   cleanEmailBody,
   classifyEmail,
-  summarizeWithGemini,
+  summarizeDemoEmail,
   fetchMailbox,
 } from "@/lib/email-service";
 import { toast } from "sonner";
-import { fetchRealEmails, classifyAndSummarizeEmailFn, classifyAndSummarizeEmailsBatchFn } from "@/lib/api/webmail.functions";
+import { applyDark, hasStoredTheme, readStoredDark } from "@/lib/theme";
+import {
+  fetchRealEmails,
+  classifyAndSummarizeEmailFn,
+  classifyAndSummarizeEmailsBatchFn,
+} from "@/lib/api/webmail.functions";
 
 // Mock email ID patterns that should be auto-cleaned from real user databases
 const MOCK_EMAIL_ID_PATTERN = /^(e\d+|incoming-\d+)$/;
@@ -40,10 +46,16 @@ export interface UserPreferences {
   googleCalendarId?: string;
   darkMode?: boolean;
   displayName?: string;
-  geminiApiKey?: string;
 }
 
-export type SyncStatusType = "idle" | "connecting" | "fetching" | "classifying" | "summarizing" | "complete" | "error";
+export type SyncStatusType =
+  | "idle"
+  | "connecting"
+  | "fetching"
+  | "classifying"
+  | "summarizing"
+  | "complete"
+  | "error";
 export type SyncMode = "since_last" | "latest_count";
 
 interface AuthContextType {
@@ -70,7 +82,16 @@ interface AuthContextType {
   disconnectGoogleCalendar: () => Promise<void>;
   savePreferences: (prefs: Partial<UserPreferences>) => Promise<void>;
   resetEmailSync: () => Promise<void>;
+  /** Current theme; the source of truth is localStorage + the `.dark` class on <html>. */
+  darkMode: boolean;
+  setDarkMode: (dark: boolean) => void;
+  /** Name for the profile menu: the name typed in Settings, else the one found over IMAP, else the email prefix. */
+  profileName: string;
+  /** Store a real name found over IMAP for this mailbox. Empty values are ignored. */
+  rememberDisplayName: (email: string, name?: string | null) => void;
 }
+
+const nameKey = (email: string) => `mm_imap_name_${email.trim().toLowerCase()}`;
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
@@ -87,6 +108,66 @@ const DEFAULT_PREFS: UserPreferences = {
   displayName: "",
 };
 
+// Every preference key the app reads. `satisfies` keeps this in step with UserPreferences;
+// knownPrefs() uses it to drop keys an older version stored, such as a retired API key field.
+const PREF_KEYS = new Set(
+  Object.keys({
+    summaryLength: true,
+    notifyImportant: true,
+    notifyDigest: true,
+    autoSyncCalendar: true,
+    calendarConnected: true,
+    calendarEmail: true,
+    googleCalendarApiKey: true,
+    googleCalendarId: true,
+    darkMode: true,
+    displayName: true,
+  } satisfies Record<keyof UserPreferences, true>),
+);
+
+function knownPrefs(raw: Record<string, unknown>): UserPreferences {
+  return Object.fromEntries(
+    Object.entries(raw).filter(([key]) => PREF_KEYS.has(key)),
+  ) as unknown as UserPreferences;
+}
+
+/** Parses preferences from localStorage, rewriting the entry if it held retired keys. */
+function readStoredPrefs(storageKey: string, raw: string): UserPreferences {
+  const parsed = JSON.parse(raw) as Record<string, unknown>;
+  const prefs = knownPrefs(parsed);
+  if (Object.keys(prefs).length !== Object.keys(parsed).length) {
+    localStorage.setItem(storageKey, JSON.stringify(prefs));
+  }
+  return prefs;
+}
+
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * Backend dates to ExtractedDate. The self-hosted model returns date-only deadlines
+ * (YYYY-MM-DD): those become the end of that day in the reader's timezone, flagged
+ * allDay so screens show no clock time. Fields are omitted, not undefined, for Firestore.
+ */
+function toExtractedDates(raw: unknown): ExtractedDate[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((d): ExtractedDate[] => {
+    if (!d || typeof d.date !== "string") return [];
+    const label = typeof d.label === "string" && d.label ? d.label : "Deadline";
+    const location = typeof d.location === "string" && d.location ? { location: d.location } : {};
+    const day = DATE_ONLY.exec(d.date);
+    if (!day) return [{ date: d.date, label, ...location }];
+    const due = new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]), 23, 59);
+    return [{ date: due.toISOString(), label, ...location, allDay: true }];
+  });
+}
+
+/** action_required is a boolean from the self-hosted model; older results sent a sentence. */
+function actionFields(value: unknown): Pick<Email, "actions" | "actionRequired"> {
+  if (typeof value === "boolean") return { actionRequired: value };
+  if (typeof value === "string" && value.trim()) return { actions: [value.trim()] };
+  return {};
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<{ email: string | null; uid: string } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -99,14 +180,49 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [syncProgress, setSyncProgress] = useState({ total: 0, processed: 0 });
   const [lastFetchedUid, setLastFetchedUid] = useState(0);
 
-  // Synchronize darkMode class on document element
+  // Theme lives outside preferences, so loading or clearing preferences can never undo it.
+  // The <head> script in __root.tsx has already applied it before paint; this syncs React state.
+  const [darkMode, setDarkState] = useState(false);
+  useEffect(() => setDarkState(readStoredDark()), []);
+  const setDarkMode = (dark: boolean) => {
+    applyDark(dark);
+    setDarkState(dark);
+  };
+  // An account preference only applies on a device that has never chosen a theme.
   useEffect(() => {
-    if (preferences.darkMode) {
-      document.documentElement.classList.add("dark");
-    } else {
-      document.documentElement.classList.remove("dark");
+    if (
+      preferences !== DEFAULT_PREFS &&
+      typeof preferences.darkMode === "boolean" &&
+      !hasStoredTheme()
+    ) {
+      setDarkMode(preferences.darkMode);
     }
-  }, [preferences.darkMode]);
+  }, [preferences]);
+
+  // Real name detected over IMAP, kept per mailbox address.
+  const [detectedName, setDetectedName] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      setDetectedName(user?.email ? localStorage.getItem(nameKey(user.email)) : null);
+    } catch {
+      setDetectedName(null);
+    }
+  }, [user?.email]);
+  const rememberDisplayName = (email: string, name?: string | null) => {
+    const clean = name?.trim();
+    if (!email || !clean || clean.toLowerCase() === email.split("@")[0].toLowerCase()) return;
+    try {
+      localStorage.setItem(nameKey(email), clean);
+    } catch {
+      // Not persisted this time; still shown for this session below.
+    }
+    if (user?.email && user.email.toLowerCase() === email.toLowerCase()) setDetectedName(clean);
+  };
+  const prefix = user?.email ? user.email.split("@")[0] : "Student";
+  const profileName =
+    preferences.displayName?.trim() ||
+    detectedName ||
+    prefix.charAt(0).toUpperCase() + prefix.slice(1);
 
   // Initialize and check local storage sessions (offline fallback)
   useEffect(() => {
@@ -124,7 +240,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         const localPrefs = localStorage.getItem("mm_prefs_demo_user");
         if (localPrefs) {
-          setPreferences(JSON.parse(localPrefs));
+          setPreferences(readStoredPrefs("mm_prefs_demo_user", localPrefs));
         } else {
           setPreferences(DEFAULT_PREFS);
         }
@@ -155,7 +271,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
           const localPrefs = localStorage.getItem(`mm_prefs_${storedUid}`);
           if (localPrefs) {
-            setPreferences(JSON.parse(localPrefs));
+            setPreferences(readStoredPrefs(`mm_prefs_${storedUid}`, localPrefs));
           } else {
             localStorage.setItem(`mm_prefs_${storedUid}`, JSON.stringify(DEFAULT_PREFS));
             setPreferences(DEFAULT_PREFS);
@@ -235,9 +351,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             mockIdsToDelete.forEach((id) => {
               cleanBatch.delete(doc(db!, "users", user.uid, "emails", id));
             });
-            cleanBatch.commit().catch((err) =>
-              console.error("Failed to clean mock emails from Firestore:", err)
-            );
+            cleanBatch
+              .commit()
+              .catch((err) => console.error("Failed to clean mock emails from Firestore:", err));
           }
           // Sort items by date received descending
           list.sort((a, b) => +new Date(b.receivedAt) - +new Date(a.receivedAt));
@@ -248,7 +364,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       (err) => {
         console.error("Firestore emails snapshot error:", err);
         setLoading(false);
-      }
+      },
     );
 
     // Listen to real-time settings doc
@@ -256,17 +372,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       settingsRef,
       (docSnap) => {
         if (docSnap.exists()) {
-          setPreferences(docSnap.data() as UserPreferences);
+          setPreferences(knownPrefs(docSnap.data()));
         } else {
           // Seed default preferences in Firestore
           setDoc(settingsRef, DEFAULT_PREFS).catch((err) =>
-            console.error("Failed to seed default settings:", err)
+            console.error("Failed to seed default settings:", err),
           );
         }
       },
       (err) => {
         console.error("Firestore settings snapshot error:", err);
-      }
+      },
     );
 
     return () => {
@@ -288,7 +404,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       sessionStorage.setItem("mm_is_demo", "true");
       sessionStorage.setItem("mm_user", "demo.student@iit.ac.in");
       sessionStorage.setItem("mm_uid", "demo_user");
-      
+
       setIsDemoMode(true);
       setUser({ email: "demo.student@iit.ac.in", uid: "demo_user" });
 
@@ -299,10 +415,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         localStorage.setItem("mm_emails_demo_user", JSON.stringify(defaultEmails));
         setEmails(defaultEmails);
       }
-      
+
       const localPrefs = localStorage.getItem("mm_prefs_demo_user");
       if (localPrefs) {
-        setPreferences(JSON.parse(localPrefs));
+        setPreferences(readStoredPrefs("mm_prefs_demo_user", localPrefs));
       } else {
         localStorage.setItem("mm_prefs_demo_user", JSON.stringify(DEFAULT_PREFS));
         setPreferences(DEFAULT_PREFS);
@@ -318,7 +434,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     sessionStorage.setItem("mm_user", email);
     sessionStorage.setItem("mm_uid", dummyUid);
     setUser({ email, uid: dummyUid });
-    
+
     const localEmails = localStorage.getItem(`mm_emails_${dummyUid}`);
     if (localEmails) {
       const parsed: Email[] = JSON.parse(localEmails);
@@ -331,10 +447,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(`mm_emails_${dummyUid}`, JSON.stringify([]));
       setEmails([]);
     }
-    
+
     const localPrefs = localStorage.getItem(`mm_prefs_${dummyUid}`);
     if (localPrefs) {
-      setPreferences(JSON.parse(localPrefs));
+      setPreferences(readStoredPrefs(`mm_prefs_${dummyUid}`, localPrefs));
     } else {
       localStorage.setItem(`mm_prefs_${dummyUid}`, JSON.stringify(DEFAULT_PREFS));
       setPreferences(DEFAULT_PREFS);
@@ -409,7 +525,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   // Sync Mailbox Pipeline (incremental sync)
-  const syncMail = async (mode: SyncMode = "since_last", count: number = 15, skipCount: number = 0) => {
+  const syncMail = async (
+    mode: SyncMode = "since_last",
+    count: number = 15,
+    skipCount: number = 0,
+  ) => {
     if (!user) return;
     if (syncStatus !== "idle") return;
 
@@ -448,7 +568,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setSyncStatus("summarizing");
           await new Promise((r) => setTimeout(r, 250));
           const cleanedBody = cleanEmailBody(item.body);
-          const aiTriage = summarizeWithGemini(item.subject, item.sender, cleanedBody, category);
+          const aiTriage = summarizeDemoEmail(item.subject, item.sender, cleanedBody, category);
 
           processedEmails.push({
             id: item.id,
@@ -483,7 +603,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      // ── REAL USER: Live IMAP Fetch (ML & Gemini BYPASSED) ──
+      // ── REAL USER: live IMAP fetch, then Stage 1 + Stage 2 on the backend ──
       const cachedPassword = sessionStorage.getItem("mm_password");
       if (!cachedPassword) {
         setSyncStatus("error");
@@ -527,7 +647,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           lastUid: currentLastUid > 0 ? currentLastUid : undefined,
           count: currentLastUid === 0 && mode === "since_last" ? 100 : count,
           skipCount,
-        }
+        },
       });
 
       if (!result.success || !result.emails) {
@@ -541,6 +661,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const liveEmails = result.emails;
       const serverHighestUid = (result as any).highestUid || 0;
+      rememberDisplayName(user.email!, (result as { displayName?: string | null }).displayName);
 
       if (liveEmails.length === 0) {
         // Still update the UID tracker even if no new emails
@@ -549,7 +670,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (!firebaseConfigured || user.uid.startsWith("uid_")) {
             localStorage.setItem(`mm_lastuid_${user.uid}`, String(serverHighestUid));
           } else if (db) {
-            setDoc(doc(db, "users", user.uid, "settings", "lastuid"), { uid: serverHighestUid }).catch(() => {});
+            setDoc(doc(db, "users", user.uid, "settings", "lastuid"), {
+              uid: serverHighestUid,
+            }).catch(() => {});
           }
         }
         setSyncStatus("complete");
@@ -570,7 +693,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         // Process in chunks of 5 to show real-time dashboard updates without bottlenecking
         const chunkSize = 5;
-        
+
         for (let offset = 0; offset < newLiveEmails.length; offset += chunkSize) {
           const chunk = newLiveEmails.slice(offset, offset + chunkSize);
           const chunkProcessedEmails: Email[] = [];
@@ -581,15 +704,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               subject: item.subject,
               sender: item.sender,
               body: item.body,
-              studentName: preferences.displayName || "",
-              studentEntryNo: preferences.googleCalendarId || "",
+              receivedAt: item.receivedAt,
             }));
 
             const batchResult = await classifyAndSummarizeEmailsBatchFn({
-              data: { 
-                emails: batchInput,
-                geminiApiKey: preferences.geminiApiKey || ""
-              }
+              data: { emails: batchInput },
             });
 
             if (batchResult.success && batchResult.results) {
@@ -608,7 +727,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 let summary = "";
                 let kind: EmailKind = "academic";
                 let priorityScore = 25;
-                let extractedDates: any[] = [];
+                let extractedDates: ExtractedDate[] = [];
                 let tags: string[] = ["Live Inbox"];
                 let mlPrediction = "Unknown";
                 let mlConfidence = undefined;
@@ -619,17 +738,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                   summary = aiResult.summary || "";
                   kind = aiResult.kind as EmailKind;
                   priorityScore = aiResult.priorityScore || 25;
-                  extractedDates = aiResult.extracted_dates || [];
+                  extractedDates = toExtractedDates(aiResult.extracted_dates);
                   tags = aiResult.tags || ["Live Inbox"];
                   mlPrediction = aiResult.ml_prediction || "Unknown";
-                  mlConfidence = aiResult.ml_confidence !== undefined ? aiResult.ml_confidence : undefined;
+                  mlConfidence =
+                    aiResult.ml_confidence !== undefined ? aiResult.ml_confidence : undefined;
                   mlModelLoaded = !!aiResult.ml_model_loaded;
                 } else {
                   category = classifyEmail(item.subject, item.body);
                   const bodyText = (item.body || "").replace(/<[^>]*>/g, "").trim();
-                  summary = bodyText.length > 180
-                    ? bodyText.substring(0, 180) + "..."
-                    : bodyText || "(No content preview)";
+                  summary =
+                    bodyText.length > 180
+                      ? bodyText.substring(0, 180) + "..."
+                      : bodyText || "(No content preview)";
                   kind = "academic";
                   priorityScore = category === "important" ? 75 : 25;
                   extractedDates = [];
@@ -656,6 +777,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                   mlPrediction,
                   mlConfidence,
                   mlModelLoaded,
+                  ...(aiResult?.trace ? { trace: aiResult.trace } : {}),
+                  ...actionFields(aiResult?.action_required),
                 };
 
                 chunkProcessedEmails.push(completeEmail);
@@ -669,9 +792,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               const item = chunk[i];
               const category = classifyEmail(item.subject, item.body);
               const bodyText = (item.body || "").replace(/<[^>]*>/g, "").trim();
-              const summary = bodyText.length > 180
-                ? bodyText.substring(0, 180) + "..."
-                : bodyText || "(No content preview)";
+              const summary =
+                bodyText.length > 180
+                  ? bodyText.substring(0, 180) + "..."
+                  : bodyText || "(No content preview)";
 
               if (category === "important") importantCount++;
               else lowPriorityCount++;
@@ -700,7 +824,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setEmails((prevEmails) => {
             const merged = [...chunkProcessedEmails, ...prevEmails];
             merged.sort((a, b) => +new Date(b.receivedAt) - +new Date(a.receivedAt));
-            
+
             // Persist locally for immediate safety
             if (!firebaseConfigured || user.uid.startsWith("uid_")) {
               localStorage.setItem(`mm_emails_${user.uid}`, JSON.stringify(merged));
@@ -742,7 +866,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!firebaseConfigured || user.uid.startsWith("uid_")) {
           localStorage.setItem(`mm_lastuid_${user.uid}`, String(serverHighestUid));
         } else if (db) {
-          setDoc(doc(db, "users", user.uid, "settings", "lastuid"), { uid: serverHighestUid }).catch(() => {});
+          setDoc(doc(db, "users", user.uid, "settings", "lastuid"), {
+            uid: serverHighestUid,
+          }).catch(() => {});
         }
       }
 
@@ -759,7 +885,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
 
       setTimeout(() => setSyncStatus("idle"), 2500);
-
     } catch (err) {
       console.error("Sync pipeline failed:", err);
       setSyncStatus("error");
@@ -773,7 +898,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Data Operations
   const updateEmailCategory = async (emailId: string, category: EmailCategory) => {
     if (!user) return;
-    
+
     const updated = emails.map((e) => (e.id === emailId ? { ...e, category } : e));
     setEmails(updated);
 
@@ -825,7 +950,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       updated = emails.filter((e) => e.id !== emailId);
     } else {
       // 2. Soft Delete: Flag as deleted
-      updated = emails.map((e) => e.id === emailId ? { ...e, deleted: true } : e);
+      updated = emails.map((e) => (e.id === emailId ? { ...e, deleted: true } : e));
     }
     setEmails(updated);
 
@@ -926,7 +1051,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const connectGoogleCalendar = async (apiKey: string, calendarId: string) => {
     if (!user) return;
-    
+
     if (!apiKey.trim() || !calendarId.trim()) {
       toast.error("Missing fields", {
         description: "Please enter both your Google Calendar API Key and Calendar ID.",
@@ -974,15 +1099,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     if (!db) return;
     const settingsRef = doc(db, "users", user.uid, "settings", "preferences");
-    await setDoc(settingsRef, updatedPrefs, { merge: true });
+    // A full write, not a merge: updatedPrefs holds every known key, and keys older
+    // versions stored (dropped by knownPrefs) are removed from the doc.
+    await setDoc(settingsRef, updatedPrefs);
   };
 
   const resetEmailSync = async () => {
     if (!user) return;
-    
+
     // Clear list of emails from local state
     setEmails([]);
-    
+
     // Remove last UID and cached emails from local storage
     if (isDemoMode) {
       localStorage.removeItem("mm_lastuid_demo_user");
@@ -991,7 +1118,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.removeItem(`mm_lastuid_${user.uid}`);
       localStorage.setItem(`mm_emails_${user.uid}`, JSON.stringify([]));
     }
-    
+
     // Also clear from Firestore if cloud DB is active!
     if (!isDemoMode && firebaseConfigured && !user.uid.startsWith("uid_") && db) {
       try {
@@ -1007,8 +1134,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         console.error("Failed to clear cloud emails:", err);
       }
     }
-    
-    toast.success("Sync database cleared! Click 'Sync Mail' on the dashboard to fetch and summarize your emails again.");
+
+    toast.success(
+      "Sync database cleared! Click 'Sync Mail' on the dashboard to fetch and summarize your emails again.",
+    );
   };
 
   return (
@@ -1037,6 +1166,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         disconnectGoogleCalendar,
         savePreferences,
         resetEmailSync,
+        darkMode,
+        setDarkMode,
+        profileName,
+        rememberDisplayName,
       }}
     >
       {children}

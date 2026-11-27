@@ -17,8 +17,8 @@ function NotFoundComponent() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
-        <h1 className="text-7xl font-bold text-foreground">404</h1>
-        <h2 className="mt-4 text-xl font-semibold text-foreground">Page not found</h2>
+        <h1 className="text-7xl font-normal text-foreground">404</h1>
+        <h2 className="mt-4 text-xl font-normal text-foreground">Page not found</h2>
         <p className="mt-2 text-sm text-muted-foreground">
           The page you're looking for doesn't exist or has been moved.
         </p>
@@ -45,7 +45,7 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
+        <h1 className="text-xl font-normal tracking-tight text-foreground">
           This page didn't load
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -79,17 +79,37 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Lovable App" },
-      { name: "description", content: "Mail Mind is an AI-powered web app that intelligently processes college emails, categorizes them, and provides concise summaries." },
+      {
+        name: "description",
+        content:
+          "Mail Mind is an AI-powered web app that intelligently processes college emails, categorizes them, and provides concise summaries.",
+      },
       { name: "author", content: "Lovable" },
       { property: "og:title", content: "Lovable App" },
-      { property: "og:description", content: "Mail Mind is an AI-powered web app that intelligently processes college emails, categorizes them, and provides concise summaries." },
+      {
+        property: "og:description",
+        content:
+          "Mail Mind is an AI-powered web app that intelligently processes college emails, categorizes them, and provides concise summaries.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "twitter:site", content: "@Lovable" },
       { name: "twitter:title", content: "Lovable App" },
-      { name: "twitter:description", content: "Mail Mind is an AI-powered web app that intelligently processes college emails, categorizes them, and provides concise summaries." },
-      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/a1bcba7b-d93b-42d7-b552-ad84f0874926/id-preview-9ad49a51--4992a40e-7586-45b8-83ec-c803957fd2bf.lovable.app-1780158541856.png" },
-      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/a1bcba7b-d93b-42d7-b552-ad84f0874926/id-preview-9ad49a51--4992a40e-7586-45b8-83ec-c803957fd2bf.lovable.app-1780158541856.png" },
+      {
+        name: "twitter:description",
+        content:
+          "Mail Mind is an AI-powered web app that intelligently processes college emails, categorizes them, and provides concise summaries.",
+      },
+      {
+        property: "og:image",
+        content:
+          "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/a1bcba7b-d93b-42d7-b552-ad84f0874926/id-preview-9ad49a51--4992a40e-7586-45b8-83ec-c803957fd2bf.lovable.app-1780158541856.png",
+      },
+      {
+        name: "twitter:image",
+        content:
+          "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/a1bcba7b-d93b-42d7-b552-ad84f0874926/id-preview-9ad49a51--4992a40e-7586-45b8-83ec-c803957fd2bf.lovable.app-1780158541856.png",
+      },
     ],
     links: [
       {
@@ -106,8 +126,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
+        {/* Applies the saved theme before first paint, so dark mode never flashes light. */}
+        <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
         <HeadContent />
       </head>
       <body>
@@ -118,7 +140,14 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
-import { AuthProvider } from "@/hooks/useAuth";
+import { AuthProvider, useAuth } from "@/hooks/useAuth";
+import { themeBootScript } from "@/lib/theme";
+
+/** Sonner keeps its own palette, so pass it the active theme. */
+function ThemedToaster() {
+  const { darkMode } = useAuth();
+  return <Toaster position="bottom-right" richColors theme={darkMode ? "dark" : "light"} />;
+}
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
@@ -128,7 +157,7 @@ function RootComponent() {
       <AuthProvider>
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
         <Outlet />
-        <Toaster position="bottom-right" richColors />
+        <ThemedToaster />
       </AuthProvider>
     </QueryClientProvider>
   );

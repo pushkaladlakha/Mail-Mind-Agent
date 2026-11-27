@@ -7,8 +7,8 @@ Run with --auth flag once on the server to generate token.json:
 
 import logging
 import os
-from datetime import datetime, timedelta, timezone
-from typing import Optional
+from datetime import date, datetime, timedelta, timezone
+from typing import Optional, Union
 
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
@@ -127,12 +127,22 @@ def get_calendar_service(
 # ---------------------------------------------------------------------------
 
 
+def _parse_event_date(value: str) -> Union[date, datetime]:
+    """A date for an all-day deadline (YYYY-MM-DD, as the summariser returns it),
+    otherwise an aware datetime (naive values are taken as IST)."""
+    text = value.strip()
+    if len(text) == 10:
+        return date.fromisoformat(text)
+    event_dt = datetime.fromisoformat(text)
+    return event_dt if event_dt.tzinfo else event_dt.replace(tzinfo=_IST)
+
+
 def should_create_event(analysis: dict) -> bool:
     """
     Return True only when all three conditions are met:
     - is_important is True
     - event_date is not None
-    - event_date is in the future
+    - event_date is in the future (for an all-day date, today still counts)
     """
     if not analysis.get("is_important"):
         return False
@@ -140,21 +150,20 @@ def should_create_event(analysis: dict) -> bool:
     if not event_date_str:
         return False
     try:
-        event_dt = datetime.fromisoformat(event_date_str)
-        # Make timezone-aware if naive (assume IST)
-        if event_dt.tzinfo is None:
-            event_dt = event_dt.replace(tzinfo=_IST)
-        now = datetime.now(tz=timezone.utc)
-        if event_dt <= now:
-            logger.info(
-                "Event date %s is in the past — skipping calendar creation.",
-                event_date_str,
-            )
-            return False
-        return True
-    except (ValueError, TypeError) as exc:
+        when = _parse_event_date(event_date_str)
+    except (ValueError, TypeError, AttributeError) as exc:
         logger.warning("Could not parse event_date '%s': %s", event_date_str, exc)
         return False
+    if isinstance(when, datetime):
+        upcoming = when > datetime.now(tz=timezone.utc)
+    else:
+        upcoming = when >= datetime.now(tz=_IST).date()
+    if not upcoming:
+        logger.info(
+            "Event date %s is in the past — skipping calendar creation.",
+            event_date_str,
+        )
+    return upcoming
 
 
 # ---------------------------------------------------------------------------
@@ -176,35 +185,28 @@ def create_or_update_calendar_event(
     Raises HttpError on Calendar API failure.
     """
     event_date_str = analysis["event_date"]
-    event_dt = datetime.fromisoformat(event_date_str)
-    if event_dt.tzinfo is None:
-        event_dt = event_dt.replace(tzinfo=_IST)
+    when = _parse_event_date(event_date_str)
 
-    end_dt = event_dt + timedelta(hours=1)
-
-    # Format as RFC3339 strings expected by the Calendar API
-    def to_rfc3339(dt: datetime) -> str:
-        return dt.isoformat()
+    if isinstance(when, datetime):
+        start = {"dateTime": when.isoformat(), "timeZone": "Asia/Kolkata"}
+        end = {"dateTime": (when + timedelta(hours=1)).isoformat(), "timeZone": "Asia/Kolkata"}
+        reminders = [
+            {"method": "popup", "minutes": 60},    # 1 hour before
+            {"method": "popup", "minutes": 1440},  # 24 hours before
+        ]
+    else:
+        # All-day deadline. Google treats the end date as exclusive.
+        start = {"date": when.isoformat()}
+        end = {"date": (when + timedelta(days=1)).isoformat()}
+        reminders = [{"method": "popup", "minutes": 15 * 60}]  # 9 AM the day before
 
     event_body = {
         "summary": analysis.get("event_title") or "Email Event",
         "description": analysis.get("summary") or "",
-        "start": {
-            "dateTime": to_rfc3339(event_dt),
-            "timeZone": "Asia/Kolkata",
-        },
-        "end": {
-            "dateTime": to_rfc3339(end_dt),
-            "timeZone": "Asia/Kolkata",
-        },
+        "start": start,
+        "end": end,
         "location": analysis.get("event_location") or "",
-        "reminders": {
-            "useDefault": False,
-            "overrides": [
-                {"method": "popup", "minutes": 60},    # 1 hour before
-                {"method": "popup", "minutes": 1440},  # 24 hours before
-            ],
-        },
+        "reminders": {"useDefault": False, "overrides": reminders},
     }
 
     service = get_calendar_service(credentials_json, token_json)

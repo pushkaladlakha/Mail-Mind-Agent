@@ -45,7 +45,11 @@ export const verifyWebmailCredentials = createServerFn({ method: "POST" })
 
         const resData = (await response.json()) as any;
         console.log(`[verifyWebmailCredentials] Proxy returned success:`, !!resData?.success);
-        return { success: !!resData?.success, error: resData?.error };
+        return {
+          success: !!resData?.success,
+          error: resData?.error,
+          displayName: (resData?.displayName as string | null | undefined) ?? null,
+        };
       } catch (err: any) {
         console.error("[verifyWebmailCredentials] Failed to verify credentials via backend proxy:", err);
         return { success: false, error: err.message || "Failed to connect to backend proxy." };
@@ -362,6 +366,10 @@ export const fetchRealEmails = createServerFn({ method: "POST" })
         lock.release();
       }
 
+      // After the INBOX work: this opens Sent/INBOX read-only and only peeks at headers.
+      const { findDisplayName } = await import("@/lib/imap-identity.server");
+      const displayName = await findDisplayName(client, email);
+
       await client.logout();
 
       // Sort descending (latest first)
@@ -372,6 +380,7 @@ export const fetchRealEmails = createServerFn({ method: "POST" })
         emails: emailsList,
         highestUid,
         totalInbox: client.mailbox?.exists || 0,
+        displayName,
       };
     } catch (err: any) {
       console.error("Failed to fetch real IMAP emails:", err);
@@ -384,8 +393,7 @@ export const classifyAndSummarizeEmailFn = createServerFn({ method: "POST" })
     subject: z.string(),
     sender: z.string(),
     body: z.string(),
-    studentName: z.string().optional(),
-    studentEntryNo: z.string().optional(),
+    receivedAt: z.string().optional(),
   }))
   .handler(async ({ data }) => {
     const backendUrl = getBackendUrl();
@@ -400,10 +408,8 @@ export const classifyAndSummarizeEmailFn = createServerFn({ method: "POST" })
             subject: data.subject,
             sender: data.sender,
             body: data.body,
-            studentName: data.studentName || "",
-            studentEntryNo: data.studentEntryNo || "",
+            receivedAt: data.receivedAt,
           }],
-          geminiApiKey: (typeof process !== "undefined" ? process.env.GEMINI_API_KEY : "") || "",
         };
 
         const response = await fetch(apiUrl, {
@@ -460,8 +466,7 @@ export const classifyAndSummarizeEmailFn = createServerFn({ method: "POST" })
         subject: data.subject,
         sender: data.sender,
         body: data.body,
-        student_name: data.studentName || "",
-        student_entry_no: data.studentEntryNo || "",
+        received_at: data.receivedAt,
       });
 
       const output = execFileSync(pythonPath, [scriptPath], {
@@ -485,10 +490,9 @@ export const classifyAndSummarizeEmailsBatchFn = createServerFn({ method: "POST"
       subject: z.string(),
       sender: z.string(),
       body: z.string(),
-      studentName: z.string().optional(),
-      studentEntryNo: z.string().optional(),
+      // ISO 8601. The model resolves relative dates ("this Friday") against it.
+      receivedAt: z.string().optional(),
     })),
-    geminiApiKey: z.string().optional(),
   }))
   .handler(async ({ data }) => {
     const backendUrl = getBackendUrl();
@@ -503,10 +507,8 @@ export const classifyAndSummarizeEmailsBatchFn = createServerFn({ method: "POST"
             subject: e.subject,
             sender: e.sender,
             body: e.body,
-            studentName: e.studentName || "",
-            studentEntryNo: e.studentEntryNo || "",
+            receivedAt: e.receivedAt,
           })),
-          geminiApiKey: data.geminiApiKey || (typeof process !== "undefined" ? process.env.GEMINI_API_KEY : "") || "",
         };
 
         const response = await fetch(apiUrl, {
@@ -562,10 +564,8 @@ export const classifyAndSummarizeEmailsBatchFn = createServerFn({ method: "POST"
           subject: e.subject,
           sender: e.sender,
           body: e.body,
-          student_name: e.studentName || "",
-          student_entry_no: e.studentEntryNo || "",
+          received_at: e.receivedAt,
         })),
-        gemini_api_key: data.geminiApiKey || "",
       });
 
       const output = execFileSync(pythonPath, [scriptPath], {

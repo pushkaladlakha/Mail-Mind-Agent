@@ -1,9 +1,9 @@
 # Mail Mind Workspace — Email AI Agent Monorepo
 
-Welcome to the **Mail Mind** workspace. This repository is organized as a full-stack monorepo separating a modern React web dashboard from a Python-powered Email Intelligence Worker. It utilizes offline Machine Learning models for priority triage and the Google Gemini API for calendar sync, threat analysis, and automated email summarization.
+Welcome to the **Mail Mind** workspace. This repository is organized as a full-stack monorepo separating a modern React web dashboard from a Python-powered Email Intelligence Worker. It uses an offline machine learning model for priority triage and a self-hosted, fine-tuned Gemma 3 4B model for summaries, categories and deadlines, which also drive Google Calendar sync.
 
 ```
-├── backend/            # Python Email AI Agent Daemon (classification, Gemini, Calendar)
+├── backend/            # Python Email AI Agent Daemon (classification, self-hosted LLM, Calendar)
 ├── frontend/           # Vite + TanStack Start React Dashboard Application
 ├── package.json        # Root workspace controller scripts
 └── README.md           # Workspace guide (this file)
@@ -18,14 +18,14 @@ Welcome to the **Mail Mind** workspace. This repository is organized as a full-s
 * **Unpickler Schema Safety**: Employs a custom preprocessor class (`preprocessing.EmailPreprocessor`) loaded dynamically upon script execution.
 * **Confidence Progress Indicator**: Displays real-time prediction confidence percentages (e.g., `91% Confidence`) on the email details card calculated via the model's `predict_proba()` method.
 
-### 2. User-Provided Google Gemini Key Customization
-* **Solve Daily Free-Tier Quota Limits**: Avoid shared API key rate limitations (429 errors). Users can paste their personal Gemini API key directly into the dashboard Settings.
-* **Free Google AI Studio Integration**: Generates a free personal API key, granting **1,500 free requests per day** (which easily covers university mailbox polling).
-* **Robust Cascade System**: If the primary model `gemini-2.5-flash` is rate-limited, the system automatically falls back through `gemini-2.0-flash`, `gemini-2.0-flash-lite`, and `gemini-2.5-pro` before reverting to local keyword summaries.
+### 2. Self-Hosted Summarisation Model
+* **OpenAI-Compatible Client**: `backend/llm_client.py` calls `{LLM_BASE_URL}/v1/chat/completions` on a vLLM or llama.cpp server (for example on Modal) that serves the fine-tuned Gemma 3 4B. No third-party AI API or per-user key is involved.
+* **Structured Output**: Each request asks for `response_format: json_schema` at temperature 0.1 and gets back `summary` (1–2 English sentences, even for Hindi/Hinglish mail), `category` (Academic, Admin, Deadline, Event or Other), `deadline` (`YYYY-MM-DD` or null) and `action_required`.
+* **Graceful Fallback**: If the model server is unset, unreachable or returns invalid output, the email keeps its random-forest priority and the summary falls back to the start of the body, tagged "Summary unavailable".
 
 ### 3. Progressive 5-Email Chunked Sync
 * **Live Dashboard Insertion**: Fetches IMAP mailboxes and processes them in parallel chunks of 5. As each chunk resolves, the emails instantly render on the dashboard list in real time, avoiding long loading screens.
-* **Fail-Safe Persistence**: Saves progress to `localStorage` and `Firestore` after each chunk. If your key hits its quota limit, all previously processed summaries remain saved on your website.
+* **Fail-Safe Persistence**: Saves progress to `localStorage` and `Firestore` after each chunk. If the model server fails partway through a sync, every chunk processed before it stays saved.
 
 ---
 
@@ -55,7 +55,7 @@ A **Vite + TanStack Start** React web application.
 
 ### 🐍 `backend/`
 The **Python Email AI Agent daemon** worker.
-* **Main Script**: `backend/main.py` runs a continuous loop polling university webmails, loading the ML classifier, running Gemini analysis, and syncing events.
+* **Main Script**: `backend/main.py` runs a continuous loop polling university webmails, loading the ML classifier, summarising with the self-hosted LLM, and syncing events.
 * **Trained Model**: The unpickled RandomForest pipeline lives in `backend/models/random_forest_tfidf.joblib`.
 * **Secrets Configuration**: Environment secrets live in `backend/.env`.
 
@@ -77,7 +77,12 @@ The **Python Email AI Agent daemon** worker.
    ```bash
    python3 backend/train.py
    ```
-4. **Launch Development Environment**:
+4. **Point at the summarisation model**: copy `backend/.env.example` to `backend/.env` and set `LLM_BASE_URL` to your vLLM or llama.cpp server (for example `http://localhost:8000/v1`). Without it, emails are still classified, but summaries fall back to the start of the body.
+5. **Run the backend tests** (no network or model server needed):
+   ```bash
+   cd backend && python3 -m unittest discover -s tests -v
+   ```
+6. **Launch Development Environment**:
    ```bash
    npm run dev
    ```
@@ -99,7 +104,7 @@ Deploy the `backend` folder to **Render** as a **Web Service**:
 * **Start Command:** `python -m uvicorn api:app --host 0.0.0.0 --port $PORT`
 * **Environment Variables on Render:**
   * `NEON_DATABASE_URL`: Connection string to your Neon PostgreSQL database (used for checking already processed email UIDs and logs).
-  * `GEMINI_API_KEY`: Fallback developer API key for email summaries.
+  * `LLM_BASE_URL`: Base URL of the OpenAI-compatible server hosting the fine-tuned Gemma 3 4B (for example your Modal vLLM endpoint). Optional: `LLM_MODEL` (default `mailmind-gemma3-4b`), `LLM_API_KEY` (default `not-needed`), `LLM_TIMEOUT_SECONDS` (default `30`).
   * `IMAP_USER` / `IMAP_PASSWORD`: Credentials for the background continuous email polling loop. *(Leave empty if you want to disable background daemon polling and only allow manual user syncs on the website).*
   * `GOOGLE_CREDENTIALS_JSON_CONTENT`: A raw string of your `credentials.json` file. Allows Google Calendar integration without writing static credential files.
   * `GOOGLE_TOKEN_JSON_CONTENT`: A raw string of your generated `token.json` file. Allows background Google OAuth2 authentication in headless cloud environments (first run `python backend/calendar_sync.py --auth` locally to generate your token).
