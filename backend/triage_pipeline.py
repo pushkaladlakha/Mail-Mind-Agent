@@ -22,7 +22,7 @@ from typing import List, Optional
 import pandas as pd
 
 from ai_analyzer import IST, summarize
-from llm_client import CustomLLMClient, EmailInsight, LLMError
+from llm_client import DEFAULT_SUMMARY_LENGTH, CustomLLMClient, EmailInsight, LLMError
 from ml_classifier import load_custom_model, urgency_match
 
 logger = logging.getLogger(__name__)
@@ -189,23 +189,29 @@ def triage_email(email: dict, client: Optional[CustomLLMClient] = None) -> dict:
     sender = email.get("sender") or ""
     body = email.get("body") or ""
 
-    stage1 = run_stage1(subject, sender, body)
+    length = email.get("summaryLength", DEFAULT_SUMMARY_LENGTH)
+    stage1 = None if email.get("summaryOnly") else run_stage1(subject, sender, body)
     try:
         insight = summarize(
             {"subject": subject, "sender": sender, "body": body, "date": email.get("received_at")},
-            client=client,
+            client=client, summary_length=length,
         )
     except LLMError as exc:
         logger.warning("Stage 2 skipped for %s: %s", email_id or "email", exc)
+        if stage1 is None:
+            return {"id": email_id, "error": str(exc)}
         return fallback_result(email_id, body, stage1, str(exc))
-    return insight_result(email_id, subject, stage1, insight)
+    if stage1 is None:
+        return {"id": email_id, "summary": insight.summary, "summaryLength": length}
+    return {**insight_result(email_id, subject, stage1, insight), "summaryLength": length}
 
 
 def triage_batch(emails: List[dict], client: Optional[CustomLLMClient] = None) -> List[dict]:
     """triage_email for each email, up to MAX_WORKERS at a time. Results keep the input order."""
     if not emails:
         return []
-    load_custom_model()  # load once here, not racily from every worker thread
+    if any(not email.get("summaryOnly") for email in emails):
+        load_custom_model()  # load once before starting classification workers
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(len(emails), MAX_WORKERS)) as pool:
         futures = [pool.submit(triage_email, email, client) for email in emails]
     results = []

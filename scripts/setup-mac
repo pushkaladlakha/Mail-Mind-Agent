@@ -1,0 +1,46 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+root="$(cd "$(dirname "$0")/.." && pwd)"
+data_dir="$HOME/Library/Application Support/Mail Mind"
+model_only=0
+archive=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --model-only) model_only=1; shift ;;
+    --archive) archive="${2:?Supply the archive path}"; shift 2 ;;
+    *) printf 'Unknown setup option: %s\n' "$1" >&2; exit 2 ;;
+  esac
+done
+if [[ "$(uname -sm)" != "Darwin arm64" || ! -f "$archive" ]]; then
+  printf 'Use Apple Silicon macOS and pass --archive /path/to/mailmind-final.zip.\n' >&2
+  exit 1
+fi
+python="$(command -v python3)"
+"$python" -c 'import sys; assert sys.version_info >= (3, 12), "Python 3.12 or newer is required"'
+mkdir -p "$data_dir"
+chmod 700 "$data_dir"
+if [[ "$("$python" "$root/scripts/local_supervisor.py" status)" != null ]]; then
+  printf 'Stop the running Mail Mind instance before running setup.\n' >&2
+  exit 1
+fi
+if [[ ! -x "$data_dir/venv/bin/python" ]]; then
+  "$python" -m venv "$data_dir/venv"
+fi
+local_python="$data_dir/venv/bin/python"
+if "$local_python" -m pip install -r "$root/scripts/model-requirements.txt" &&
+   "$local_python" "$root/scripts/prepare-model.py" --data-dir "$data_dir" --archive "$archive" &&
+   "$local_python" "$root/backend/tests/smoke_local_model.py" "$data_dir/model.json"; then
+  printf 'Local Gemma smoke test passed.\n'
+else
+  if [[ "$model_only" == 1 ]]; then exit 1; fi
+  printf 'Local model setup or verification failed. Continuing with inbox setup.\n' >&2
+fi
+if [[ "$model_only" == 1 ]]; then exit 0; fi
+
+node="$(command -v node)"
+"$node" -e 'if (+process.versions.node.split(".")[0] < 22) throw Error("Node 22 or newer is required")'
+"$local_python" -m pip install -r "$root/backend/local-requirements.txt"
+npm ci --prefix "$root/frontend"
+MAILMIND_MODE=local npm run build --prefix "$root/frontend"
+"$local_python" "$root/scripts/install_shortcuts.py" --data-dir "$data_dir" --node "$node"

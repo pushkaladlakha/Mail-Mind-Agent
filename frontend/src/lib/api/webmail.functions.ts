@@ -1,8 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import tls from "tls";
+import { localMode } from "@/lib/local-mode";
 
 function getBackendUrl(): string | undefined {
+  if (localMode) throw new Error("The hosted webmail path is disabled in local mode.");
   if (typeof process !== "undefined") {
     if (process.env.BACKEND_API_URL) {
       return process.env.BACKEND_API_URL;
@@ -25,6 +27,10 @@ export const verifyWebmailCredentials = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { email, password, imapHost, imapPort } = data;
 
+    if (localMode) {
+      const { localRequest } = await import("./local-request.server");
+      return localRequest("/imap/login", { email, password });
+    }
     const backendUrl = getBackendUrl();
     console.log(`[verifyWebmailCredentials] Resolved backendUrl: ${backendUrl}`);
     if (backendUrl) {
@@ -388,12 +394,16 @@ export const fetchRealEmails = createServerFn({ method: "POST" })
     }
   });
 
+const lengthInput = z.union([z.literal(1), z.literal(2), z.literal(3)]).optional();
+
 export const classifyAndSummarizeEmailFn = createServerFn({ method: "POST" })
   .inputValidator(z.object({
     subject: z.string(),
     sender: z.string(),
     body: z.string(),
     receivedAt: z.string().optional(),
+    summaryLength: lengthInput,
+    summaryOnly: z.boolean().optional(),
   }))
   .handler(async ({ data }) => {
     const backendUrl = getBackendUrl();
@@ -409,6 +419,8 @@ export const classifyAndSummarizeEmailFn = createServerFn({ method: "POST" })
             sender: data.sender,
             body: data.body,
             receivedAt: data.receivedAt,
+            summaryLength: data.summaryLength,
+            summaryOnly: data.summaryOnly,
           }],
         };
 
@@ -467,6 +479,8 @@ export const classifyAndSummarizeEmailFn = createServerFn({ method: "POST" })
         sender: data.sender,
         body: data.body,
         received_at: data.receivedAt,
+        summaryLength: data.summaryLength,
+        summaryOnly: data.summaryOnly,
       });
 
       const output = execFileSync(pythonPath, [scriptPath], {
@@ -492,6 +506,7 @@ export const classifyAndSummarizeEmailsBatchFn = createServerFn({ method: "POST"
       body: z.string(),
       // ISO 8601. The model resolves relative dates ("this Friday") against it.
       receivedAt: z.string().optional(),
+      summaryLength: lengthInput,
     })),
   }))
   .handler(async ({ data }) => {
@@ -508,6 +523,7 @@ export const classifyAndSummarizeEmailsBatchFn = createServerFn({ method: "POST"
             sender: e.sender,
             body: e.body,
             receivedAt: e.receivedAt,
+            summaryLength: e.summaryLength,
           })),
         };
 
@@ -565,6 +581,7 @@ export const classifyAndSummarizeEmailsBatchFn = createServerFn({ method: "POST"
           sender: e.sender,
           body: e.body,
           received_at: e.receivedAt,
+          summaryLength: e.summaryLength,
         })),
       });
 

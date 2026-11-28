@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
@@ -24,11 +24,14 @@ import {
   summarizeDemoEmail,
   fetchMailbox,
 } from "@/lib/email-service";
+import { summaryLength, type SummaryLength } from "@/lib/summary-length";
+import { localMode } from "@/lib/local-mode";
+import type { ModelStatus } from "@/lib/api/local.functions";
+import { LocalAuthProvider } from "./LocalAuthProvider";
 import { toast } from "sonner";
 import { applyDark, hasStoredTheme, readStoredDark } from "@/lib/theme";
 import {
   fetchRealEmails,
-  classifyAndSummarizeEmailFn,
   classifyAndSummarizeEmailsBatchFn,
 } from "@/lib/api/webmail.functions";
 
@@ -58,7 +61,11 @@ export type SyncStatusType =
   | "error";
 export type SyncMode = "since_last" | "latest_count";
 
-interface AuthContextType {
+export interface AuthContextType {
+  local?: {
+    model: ModelStatus;
+    requestLocalSummary: (id: string, length: SummaryLength, retry?: boolean) => Promise<void>;
+  };
   user: { email: string | null; uid: string } | null;
   loading: boolean;
   emails: Email[];
@@ -80,6 +87,7 @@ interface AuthContextType {
   recoverAllDeletedEmails: () => Promise<void>;
   connectGoogleCalendar: (apiKey: string, calendarId: string) => Promise<void>;
   disconnectGoogleCalendar: () => Promise<void>;
+  cacheSummary: (id: string, length: SummaryLength, summary: string) => Promise<void>;
   savePreferences: (prefs: Partial<UserPreferences>) => Promise<void>;
   resetEmailSync: () => Promise<void>;
   /** Current theme; the source of truth is localStorage + the `.dark` class on <html>. */
@@ -169,6 +177,12 @@ function actionFields(value: unknown): Pick<Email, "actions" | "actionRequired">
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  return localMode ? (
+    <LocalAuthProvider context={AuthContext} defaults={DEFAULT_PREFS}>{children}</LocalAuthProvider>
+  ) : <HostedAuthProvider>{children}</HostedAuthProvider>;
+}
+
+function HostedAuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<{ email: string | null; uid: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [emails, setEmails] = useState<Email[]>([]);
@@ -705,6 +719,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               sender: item.sender,
               body: item.body,
               receivedAt: item.receivedAt,
+              summaryLength: summaryLength(preferences.summaryLength),
             }));
 
             const batchResult = await classifyAndSummarizeEmailsBatchFn({
@@ -770,6 +785,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                   category,
                   kind,
                   summary,
+                  ...(aiResult?.summaryLength ? { summaryLength: aiResult.summaryLength } : {}),
                   extractedDates,
                   tags,
                   unread: true,
@@ -1081,6 +1097,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     toast.info("Google Calendar disconnected.");
   };
 
+  const uid = user?.uid;
+  const cacheSummary = useCallback(async (id: string, length: SummaryLength, summary: string) => {
+    if (!uid) return;
+    const merge = (list: Email[]) => list.map((mail) =>
+      mail.id === id
+        ? { ...mail, summariesByLength: { ...mail.summariesByLength, [length]: summary } }
+        : mail,
+    );
+    if (isDemoMode || !firebaseConfigured || uid.startsWith("uid_")) {
+      const key = `mm_emails_${uid}`;
+      const stored = localStorage.getItem(key);
+      if (stored) localStorage.setItem(key, JSON.stringify(merge(JSON.parse(stored))));
+      setEmails(merge);
+    } else if (db) {
+      // The mailbox snapshot updates React. Patch one field so concurrent edits survive.
+      await updateDoc(doc(db, "users", uid, "emails", id), {
+        [`summariesByLength.${length}`]: summary,
+      });
+    }
+  }, [uid, isDemoMode]);
+
   const savePreferences = async (prefs: Partial<UserPreferences>) => {
     if (!user) return;
 
@@ -1164,6 +1201,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         recoverAllDeletedEmails,
         connectGoogleCalendar,
         disconnectGoogleCalendar,
+        cacheSummary,
         savePreferences,
         resetEmailSync,
         darkMode,

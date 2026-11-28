@@ -22,7 +22,7 @@ from attachment_analyzer import (
     attachment_summary_for_prompt,
     personal_match_summary,
 )
-from llm_client import CustomLLMClient, EmailInsight, get_client
+from llm_client import DEFAULT_SUMMARY_LENGTH, CustomLLMClient, EmailInsight, get_client
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +56,7 @@ def summarize(
     email_data: dict,
     attachment_infos: Optional[List[AttachmentInfo]] = None,
     client: Optional[CustomLLMClient] = None,
+    summary_length: int = DEFAULT_SUMMARY_LENGTH,
 ) -> EmailInsight:
     """Ask the model about one email.
 
@@ -66,6 +67,7 @@ def summarize(
         subject=email_data.get("subject") or "",
         sender=email_data.get("sender") or "",
         body=email_data.get("body") or "",
+        summary_length=summary_length,
         received_on=received_date(email_data.get("date")),
         notes=attachment_summary_for_prompt(attachment_infos or []),
     )

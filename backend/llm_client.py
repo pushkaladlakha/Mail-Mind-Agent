@@ -37,7 +37,13 @@ DEFAULT_API_KEY = "not-needed"
 DEFAULT_TIMEOUT_SECONDS = 30.0
 
 TEMPERATURE = 0.1
-MAX_TOKENS = 256  # a two-sentence summary plus three short fields
+DEFAULT_SUMMARY_LENGTH = 2
+# The completion budget covers the entire structured response.
+SUMMARY_OPTIONS = {
+    1: ("Write one sentence with the main point and the most important action or deadline.", 256),
+    2: ("Write one or two concise sentences covering the main point, requested action and relevant timing.", 256),
+    3: ("Use up to four concise sentences covering distinct actions, deadlines, changes and conditions. Use fewer sentences for a simple email.", 384),
+}
 MAX_BODY_CHARS = 4000  # keeps the prompt inside a small served context window
 RETRY_STATUSES = frozenset({429, 502, 503, 504})
 
@@ -48,7 +54,7 @@ EMAIL_INSIGHT_SCHEMA: dict[str, Any] = {
     "properties": {
         "summary": {
             "type": "string",
-            "description": "1-2 concise English sentences, even for Hindi/Hinglish emails",
+            "description": "English summary of the email",
         },
         "category": {"type": "string", "enum": list(CATEGORIES)},
         "deadline": {
@@ -69,13 +75,15 @@ RESPONSE_FORMAT = {
     "json_schema": {"name": "email_insight", "strict": True, "schema": EMAIL_INSIGHT_SCHEMA},
 }
 
-SYSTEM_PROMPT = """\
+_PROMPT_TEMPLATE = """\
 You triage email for a university student in India. Read the email and reply with one JSON object:
-- "summary": one or two short English sentences on what the email says and what the student must do, if anything. Write in English even when the email is in Hindi or Hinglish.
+- "summary": {summary_instruction} Preserve who is expected to act. Use only facts supported by the email. Translate Hindi or Hinglish into English.
 - "category": "Academic" (courses, classes, exams, grades), "Admin" (hostel, fees, IT services, institute notices), "Deadline" (the main point is a due date for a submission, registration or payment), "Event" (talks, workshops, fests, club activities) or "Other".
 - "deadline": the date by which the student must act, as YYYY-MM-DD, or null if there is none. Resolve relative dates such as "this Friday" from the received date.
 - "action_required": true if the student must do something (submit, register, pay, reply, attend), otherwise false.
 Reply with the JSON object only."""
+
+SYSTEM_PROMPT = _PROMPT_TEMPLATE.format(summary_instruction=SUMMARY_OPTIONS[DEFAULT_SUMMARY_LENGTH][0])
 
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _FENCED = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL | re.IGNORECASE)
@@ -261,16 +269,18 @@ class CustomLLMClient:
         body: str,
         received_on: date,
         notes: str = "",
+        summary_length: int = DEFAULT_SUMMARY_LENGTH,
     ) -> EmailInsight:
         """Summary, category, deadline and action_required for one email. Raises LLMError."""
+        instruction, budget = SUMMARY_OPTIONS[summary_length]
         payload = {
             "model": self.config.model,
             "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "system", "content": _PROMPT_TEMPLATE.format(summary_instruction=instruction)},
                 {"role": "user", "content": format_email(subject, sender, body, received_on, notes)},
             ],
             "temperature": TEMPERATURE,
-            "max_tokens": MAX_TOKENS,
+            "max_tokens": budget,
             "response_format": RESPONSE_FORMAT,
         }
         started = time.perf_counter()
@@ -283,7 +293,7 @@ class CustomLLMClient:
         except (KeyError, IndexError, TypeError) as exc:
             raise LLMError("The server's reply has no choices[0].message.content.") from exc
         if choice.get("finish_reason") == "length":
-            raise LLMError(f"The reply hit max_tokens ({MAX_TOKENS}) before the JSON was complete.")
+            raise LLMError(f"The reply hit max_tokens ({budget}) before the JSON was complete.")
         fields = parse_insight(content)
 
         usage = data.get("usage")

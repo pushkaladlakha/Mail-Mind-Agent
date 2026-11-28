@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
+import { EmailSummary } from "@/components/EmailSummary";
 import { CategoryBadge } from "@/components/CategoryBadge";
 import { formatDate, formatTime, timeAgo } from "@/lib/format";
 import { Email } from "@/lib/mock-data";
@@ -92,15 +93,15 @@ function EmailDetail() {
           <div className="text-[10px] uppercase tracking-wider font-bold text-accent mb-2">
             AI Summary
           </div>
-          <p
+          <div
             className={
               isLow
                 ? "text-sm text-foreground/80 leading-relaxed"
                 : "text-base text-foreground leading-relaxed"
             }
           >
-            {email.summary}
-          </p>
+            <EmailSummary mail={email} />
+          </div>
         </div>
 
         {/* Local ML Classifier Engine Panel */}

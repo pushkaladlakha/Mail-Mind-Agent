@@ -56,6 +56,20 @@ def stage1(category="important"):
     }
 
 
+class SummaryRefreshTests(unittest.TestCase):
+    @mock.patch.object(triage_pipeline, "run_stage1", side_effect=AssertionError("reclassified"))
+    @mock.patch.object(triage_pipeline, "load_custom_model", side_effect=AssertionError("loaded RF"))
+    def test_refresh_returns_only_requested_summary_or_error(self, _load, _classify):
+        email = {"id": "notice", "subject": "Registration", "body": "Register Monday.",
+                 "summaryOnly": True, "summaryLength": 3}
+        client = FakeClient(insight())
+        result, = triage_pipeline.triage_batch([email], client)
+        self.assertEqual(client.calls[0]["summary_length"], 3)
+        self.assertEqual(result, {"id": "notice", "summary": insight().summary, "summaryLength": 3})
+        failed, = triage_pipeline.triage_batch([email], FakeClient(error=LLMError("invalid JSON")))
+        self.assertEqual(failed, {"id": "notice", "error": "invalid JSON"})
+
+
 class ReceivedDateTests(unittest.TestCase):
     def test_iso_utc_is_converted_to_ist(self):
         # 20:00 UTC on the 26th is 01:30 IST on the 27th.

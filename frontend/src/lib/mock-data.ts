@@ -1,3 +1,5 @@
+import type { SummaryLength } from "./summary-length";
+
 export type EmailCategory = "important" | "low_priority";
 export type EmailKind = "exam" | "lab" | "academic" | "event" | "admin" | "promo" | "newsletter";
 
@@ -19,6 +21,12 @@ export interface Email {
   category: EmailCategory;
   kind: EmailKind;
   summary: string;
+  summaryLength?: SummaryLength; // Unmarked legacy summaries are Medium.
+  summariesByLength?: Partial<Record<SummaryLength, string>>;
+  summaryStates?: Partial<Record<SummaryLength, {
+    state: "queued" | "generating" | "ready" | "unavailable";
+    error?: string | null;
+  }>>;
   extractedDates: ExtractedDate[];
   tags: string[];
   unread: boolean;

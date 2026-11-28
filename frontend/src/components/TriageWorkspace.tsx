@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link } from "@tanstack/react-router";
+import { toast } from "sonner";
 import {
   Archive,
   ArrowDown,
@@ -21,6 +22,8 @@ import {
   Sun,
   X,
 } from "lucide-react";
+import { AccountMenu } from "./AccountMenu";
+import { EmailSummary } from "./EmailSummary";
 import { useAuth } from "@/hooks/useAuth";
 import {
   bucketLabel,
@@ -34,6 +37,9 @@ import {
 import "./triage.css";
 
 type Folder = "Inbox" | Bucket;
+const splitStorageKey = "mm_inbox_split";
+const defaultSplit = 36;
+const clampSplit = (value: number) => Math.min(100, Math.max(0, Math.round(value)));
 const initials = (name: string) =>
   name
     .replace(/^(Dr\.|Prof\.)\s*/i, "")
@@ -72,11 +78,13 @@ function Inspector({
   trace,
   toggleTrace,
   sample,
+  previewOnly,
 }: {
   mail: Message;
   trace: boolean;
   toggleTrace: () => void;
   sample: boolean;
+  previewOnly: boolean;
 }) {
   return (
     <div className="reading" key={mail.id}>
@@ -102,7 +110,11 @@ function Inspector({
           <h2>Summary</h2>
         </header>
         <div className="extracted">
-          {!mail.actions?.length && mail.summary && <p className="summary-text">{mail.summary}</p>}
+          {previewOnly ? (
+            !mail.actions?.length && <p className="summary-text">{mail.summary}</p>
+          ) : (
+            <EmailSummary mail={mail} />
+          )}
           <h3>Action items</h3>
           {mail.actions?.length ? (
             <ul>
@@ -186,6 +198,26 @@ export function TriageWorkspace({
   // Embedded previews (landing page) always run on sample mail and never touch the account.
   const publicView = embedded || !auth.user;
   const root = useRef<HTMLElement>(null);
+  const [split, setSplit] = useState(defaultSplit);
+  const drag = useRef<{ x: number; split: number; space: number } | null>(null);
+  useEffect(() => {
+    if (embedded) return;
+    try {
+      const stored = localStorage.getItem(splitStorageKey);
+      if (stored !== null && Number.isFinite(Number(stored))) setSplit(clampSplit(Number(stored)));
+    } catch {
+      // Resizing still works when browser storage is unavailable.
+    }
+  }, [embedded]);
+
+  function saveSplit(value: number) {
+    setSplit(value);
+    try {
+      localStorage.setItem(splitStorageKey, String(value));
+    } catch {
+      // Keep the new width for this visit.
+    }
+  }
   const [demo, setDemo] = useState<Message[]>(messages ?? sampleMail);
   const [folder, setFolder] = useState<Folder>("Inbox");
   const [unread, setUnread] = useState(false);
@@ -220,12 +252,14 @@ export function TriageWorkspace({
       )?.focus();
   }, [pane]);
   const source = publicView ? demo : auth.emails;
+  const local = Boolean(auth.local);
   const all = useMemo(
     () =>
       (source as Message[])
         .filter((m) => !m.deleted)
         .map((mail) => {
           if (
+            local ||
             !/<(?:html|div|br|p|table)\b/i.test(mail.bodySnippet) ||
             typeof document === "undefined"
           )
@@ -239,43 +273,57 @@ export function TriageWorkspace({
             bodySnippet: (template.content.textContent ?? "").replace(/\n{3,}/g, "\n\n").trim(),
           };
         }),
-    [source],
+    [source, local],
   );
   const inFolder = all.filter((m) => folder === "Inbox" || bucketOf(m) === folder);
-  const list = inFolder
-    .filter(
-      (m) =>
-        (!unread || m.unread) &&
-        [m.subject, m.sender, m.bodySnippet].some((s) =>
-          s.toLowerCase().includes(query.toLowerCase()),
-        ),
+  const matching = inFolder
+    .filter((m) =>
+      [m.subject, m.sender, m.bodySnippet].some((s) =>
+        s.toLowerCase().includes(query.toLowerCase()),
+      ),
     )
     .sort((a, b) => (oldest ? 1 : -1) * (Date.parse(a.receivedAt) - Date.parse(b.receivedAt)));
-  const mail = list.find((m) => m.id === selected) ?? list[0];
+  const isQueued = (m: Message) => !unread || m.unread;
+  const list = matching.filter(isQueued);
+  // Keep the reader open when the message drops out of the Unread queue.
+  const mail = matching.find((m) => m.id === selected) ?? list[0];
   const index = mail ? list.indexOf(mail) : -1;
+  const readerIndex = mail ? matching.indexOf(mail) : -1;
+  const previousMail = matching.slice(0, Math.max(0, readerIndex)).reverse().find(isQueued);
+  const nextMail = mail ? matching.slice(readerIndex + 1).find(isQueued) : undefined;
   // One theme for the whole app: the `.dark` class on <html>. The preview's toggle is global too.
   const dark = auth.darkMode;
   function toggleTheme() {
     auth.setDarkMode(!dark);
   }
+  function setReadStatus(id: string, unread: boolean) {
+    if (publicView) {
+      setDemo((items) => items.map((m) => (m.id === id ? { ...m, unread } : m)));
+      return;
+    }
+    void auth.updateEmailReadStatus(id, unread).catch(() => {
+      toast.error("Could not save the message’s read status.");
+    });
+  }
   function choose(m: Message, open = true) {
     setSelected(m.id);
     setTrace(false);
     if (open) setPane("message");
+    const inspectorVisible = pane === "message" || !window.matchMedia("(max-width: 780px)").matches;
+    if (!publicView && m.unread && (open || inspectorVisible)) setReadStatus(m.id, false);
   }
-  function move(step: number) {
-    const next = list[index + step];
+  function move(step: -1 | 1) {
+    const next = step === 1 ? nextMail : previousMail;
     if (next) {
       choose(next, false);
-      const nextRow = rows.current?.querySelectorAll<HTMLButtonElement>(".mail-row")[index + step];
+      const nextRow =
+        rows.current?.querySelectorAll<HTMLButtonElement>(".mail-row")[list.indexOf(next)];
       if (rows.current?.contains(document.activeElement)) nextRow?.focus({ preventScroll: true });
       if (nextRow?.getClientRects().length) nextRow.scrollIntoView({ block: "nearest" });
     }
   }
   function toggleRead() {
-    if (!mail) return;
-    if (publicView) setDemo(demo.map((m) => (m.id === mail.id ? { ...m, unread: !m.unread } : m)));
-    else void auth.updateEmailReadStatus(mail.id, !mail.unread);
+    if (mail) setReadStatus(mail.id, !mail.unread);
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
@@ -318,6 +366,7 @@ export function TriageWorkspace({
       ref={root as React.RefObject<HTMLDivElement>}
       className={"triage" + (embedded ? " embedded" : "")}
       data-pane={pane}
+      style={embedded ? undefined : ({ "--inbox-share": split / 100 } as CSSProperties)}
     >
       {!embedded && (
         <aside className="rail">
@@ -453,9 +502,10 @@ export function TriageWorkspace({
           >
             {dark ? <Sun /> : <Moon />}
           </button>
+          {!publicView && <AccountMenu compact />}
         </div>
       </header>
-      <section className="queue">
+      <section className="queue" id={embedded ? undefined : "mail-queue"}>
         <div className="queue-head">
           <div>
             <h2>{folder === "Inbox" ? folder : bucketLabel(folder)}</h2>
@@ -571,6 +621,56 @@ export function TriageWorkspace({
           <kbd>/</kbd> Search
         </footer>
       </section>
+      {!embedded && (
+        <div
+          className="pane-divider"
+          role="separator"
+          tabIndex={0}
+          aria-label="Inbox width"
+          aria-controls="mail-queue"
+          aria-orientation="vertical"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={split}
+          title="Drag to resize. Double-click to reset."
+          onPointerDown={(event) => {
+            if (!event.isPrimary || event.button !== 0 || !root.current) return;
+            const styles = getComputedStyle(root.current);
+            const minimumWidth = ["--rail-width", "--inbox-min", "--reader-min"].reduce(
+              (width, name) => width + Number.parseFloat(styles.getPropertyValue(name)),
+              0,
+            );
+            const space = root.current.clientWidth - minimumWidth;
+            if (space <= 0) return;
+            event.preventDefault();
+            event.currentTarget.focus({ preventScroll: true });
+            event.currentTarget.setPointerCapture(event.pointerId);
+            drag.current = { x: event.clientX, split, space };
+          }}
+          onPointerMove={(event) => {
+            const start = drag.current;
+            if (start && event.currentTarget.hasPointerCapture(event.pointerId)) {
+              setSplit(clampSplit(start.split + (100 * (event.clientX - start.x)) / start.space));
+            }
+          }}
+          onLostPointerCapture={() => {
+            drag.current = null;
+            saveSplit(split);
+          }}
+          onDoubleClick={() => saveSplit(defaultSplit)}
+          onKeyDown={(event) => {
+            const targets = {
+              ArrowLeft: clampSplit(split - 4),
+              ArrowRight: clampSplit(split + 4),
+              Home: 0,
+              End: 100,
+            };
+            if (!(event.key in targets)) return;
+            event.preventDefault();
+            saveSplit(targets[event.key as keyof typeof targets]);
+          }}
+        />
+      )}
       <section className="inspector">
         <div className="inspect-bar">
           <button
@@ -599,21 +699,19 @@ export function TriageWorkspace({
                   {mail.unread ? <Mail /> : <Check />}
                 </button>
                 <i />
-                <small>
-                  {index + 1} of {list.length}
-                </small>
+                {index >= 0 && (
+                  <small>
+                    {index + 1} of {list.length}
+                  </small>
+                )}
                 <button
                   aria-label="Previous message"
-                  disabled={index <= 0}
+                  disabled={!previousMail}
                   onClick={() => move(-1)}
                 >
                   <ChevronLeft />
                 </button>
-                <button
-                  aria-label="Next message"
-                  disabled={index >= list.length - 1}
-                  onClick={() => move(1)}
-                >
+                <button aria-label="Next message" disabled={!nextMail} onClick={() => move(1)}>
                   <ChevronRight />
                 </button>
               </>
@@ -622,6 +720,7 @@ export function TriageWorkspace({
         </div>
         {mail ? (
           <Inspector
+            previewOnly={publicView || Boolean(auth.local && auth.isDemoMode)}
             sample={publicView || auth.isDemoMode}
             mail={mail}
             trace={trace}

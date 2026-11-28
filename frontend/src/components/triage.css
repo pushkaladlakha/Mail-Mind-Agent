@@ -11,8 +11,13 @@
   --muted: var(--muted-foreground);
   --line: var(--border);
   --accent: var(--forest);
+  --rail-width: 220px;
+  --inbox-min: 288px;
+  --reader-min: 340px;
   display: grid;
-  grid-template-columns: 220px minmax(288px, .82fr) minmax(340px, 1.18fr);
+  grid-template-columns: var(--rail-width)
+    calc(var(--inbox-min) + (100% - var(--rail-width) - var(--inbox-min) - var(--reader-min)) * var(--inbox-share, .36))
+    minmax(var(--reader-min), 1fr);
   grid-template-rows: 56px minmax(0, 1fr);
   height: 100dvh;
   background: var(--paper);
@@ -40,7 +45,7 @@
     border-color 150ms var(--ease),
     color 150ms var(--ease);
 }
-.triage button:not(.nav-item):enabled:hover {
+.triage button:not(.nav-item, .account-menu-trigger):enabled:hover {
   background: var(--hover);
 }
 .triage kbd {
@@ -248,7 +253,7 @@
   align-items: center;
   gap: 4px;
 }
-.top-actions button,
+.top-actions button:not(.account-menu-trigger),
 .inspect-tools button,
 .mobile-icon {
   width: 32px;
@@ -260,6 +265,41 @@
 .top-actions svg,
 .inspect-tools svg {
   width: 16px;
+}
+.globalbar .account-menu-trigger {
+  margin-left: 4px;
+}
+
+/* The handle straddles the existing hairline without taking room from either pane. */
+.triage:not(.embedded) > .inspector {
+  grid-area: 2 / 3;
+}
+.pane-divider {
+  grid-area: 2 / 3;
+  justify-self: start;
+  display: grid;
+  place-items: center;
+  width: 12px;
+  margin-left: -6px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 1;
+}
+.pane-divider::after {
+  content: "";
+  width: 3px;
+  height: 24px;
+  border-radius: 2px;
+  background: var(--muted);
+  opacity: 0.55;
+}
+.pane-divider:is(:hover, :active, :focus-visible)::after {
+  background: var(--accent);
+  opacity: 1;
+}
+.pane-divider:focus-visible {
+  outline: 2px solid var(--muted);
+  outline-offset: -2px;
 }
 
 /* Message list */
@@ -495,6 +535,16 @@
   gap: 8px;
   color: var(--muted);
   font-size: 12px;
+}
+.inspect-bar > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inspect-bar > svg,
+.inspect-tools {
+  flex-shrink: 0;
 }
 .inspect-tools i {
   height: 16px;
@@ -757,7 +807,9 @@
 
 @media (max-width: 900px) {
   .triage:not(.embedded) {
-    grid-template-columns: 192px minmax(256px, 0.85fr) minmax(320px, 1fr);
+    --rail-width: 192px;
+    --inbox-min: 256px;
+    --reader-min: 320px;
   }
   .reading {
     padding: 24px;
@@ -787,6 +839,7 @@
     width: 18px;
   }
   .rail,
+  .pane-divider,
   .inspector {
     display: none;
   }

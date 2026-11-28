@@ -1,4 +1,5 @@
 import "./lib/error-capture";
+import { localMode } from "./lib/local-mode";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
@@ -39,6 +40,17 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
 
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    if (localMode) {
+      const url = new URL(request.url);
+      if (url.host !== "127.0.0.1:8080") return new Response("Unexpected host.", { status: 403 });
+      if (url.pathname === "/mailmind-local-ready.json") {
+        const build = process.env.MAILMIND_BUILD;
+        return Response.json(
+          { build },
+          { status: build ? 200 : 503, headers: { "Cache-Control": "no-store" } },
+        );
+      }
+    }
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);

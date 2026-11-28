@@ -122,3 +122,42 @@ Deploy the `frontend` folder to **Vercel** as a **Web Project**:
   * `BACKEND_API_URL`: Set to your live Render backend URL (e.g. `https://mail-mind-agent.onrender.com`).
   * `NITRO_PRESET`: Set to `vercel`.
 
+
+## Local Mail Mind on Apple Silicon
+
+Use native arm64 Python 3.12+ and Node.js 22+. Allow about 10–15 GB of free
+space for the one-time setup and downloaded model. Keep the Kaggle
+`mailmind-final.zip` outside Git. Setup downloads the pretrained Gemma 3 4B
+PT GGUF and a pinned Metal runtime, verifies their checksums, and converts
+the supplied adapter. Drafted prompts and model calls use loopback during
+daily use.
+
+```sh
+cd "$HOME/Desktop/mail_mind/Mail-Mind-Agent-git"
+./scripts/setup-mac --model-only --archive "$HOME/Desktop/mail_mind/mailmind-final.zip"
+./scripts/setup-mac --archive "$HOME/Desktop/mail_mind/mailmind-final.zip"
+```
+
+The first command is an optional standalone adapter check. Full setup repeats
+the check and installs **Mail Mind.command** and **Stop Mail Mind.command** on
+the Desktop. For subsequent standalone checks, use:
+
+```sh
+support="$HOME/Library/Application Support/Mail Mind"
+"$support/venv/bin/python" backend/tests/smoke_local_model.py "$support/model.json"
+```
+
+Stop the app before the standalone check so it can use port 8766. After setup,
+double-click **Mail Mind.command**. It opens the default browser at
+`http://127.0.0.1:8080/`. Another launch opens the running instance.
+Double-click **Stop Mail Mind.command** to stop the web, API, and model
+processes. Logs are in the same Application Support folder.
+
+Use the landing page’s sign-in action and enter your IITD webmail credentials.
+Use the inbox Sync menu to fetch mail. Mail, summaries, preferences, and the
+IMAP UID checkpoint are stored in `~/Library/Application Support/Mail Mind/mailmind.sqlite3`.
+The existing sign-in flow keeps the password in the current browser tab’s
+session for sync. Logging out clears it. Cached mail remains on this Mac.
+
+Local mode is selected when building and starting the desktop app. Regular
+`npm run dev` and the existing hosted configuration use the original path.

@@ -3,6 +3,8 @@ import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { getAnalytics, isSupported } from "firebase/analytics";
 
+import { localMode } from "./local-mode";
+
 // Read Firebase keys from import.meta.env
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -15,7 +17,7 @@ const firebaseConfig = {
 };
 
 // Check if credentials are valid (i.e. not empty, and not placeholder values)
-const isConfigured = !!(
+const isConfigured = !localMode && !!(
   firebaseConfig.apiKey &&
   firebaseConfig.apiKey !== "your_firebase_api_key_here" &&
   firebaseConfig.projectId &&
@@ -42,7 +44,7 @@ if (isConfigured) {
   } catch (error) {
     console.error("Failed to initialize Firebase:", error);
   }
-} else {
+} else if (!localMode) {
   console.warn(
     "Firebase is NOT configured. Mail Mind is running in Offline/Demo mode with localStorage persistence."
   );

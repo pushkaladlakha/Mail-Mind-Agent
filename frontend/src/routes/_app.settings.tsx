@@ -8,6 +8,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { Switch } from "@/components/ui/switch";
+import { SUMMARY_LABELS, summaryLength } from "@/lib/summary-length";
 import { Slider } from "@/components/ui/slider";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -52,7 +53,7 @@ type Phase = "idle" | "saving" | "saved" | "pending" | "unchanged" | "invalid" |
 /** One normaliser for initial state, resets and change detection; stored prefs can miss keys. */
 function toForm(p: Partial<UserPreferences>): FormValues {
   return {
-    summaryLength: p.summaryLength ?? 2,
+    summaryLength: summaryLength(p.summaryLength),
     notifyImportant: !!p.notifyImportant,
     notifyDigest: !!p.notifyDigest,
     autoSyncCalendar: !!p.autoSyncCalendar,
@@ -84,6 +85,7 @@ function SettingsPage() {
     darkMode,
     setDarkMode,
     profileName,
+    local,
   } = useAuth();
 
   const saved = useMemo(() => toForm(preferences), [preferences]);
@@ -104,7 +106,7 @@ function SettingsPage() {
   const current = toForm(form);
   const changed = FIELDS.filter((k) => current[k] !== saved[k]);
   const dirty = changed.length > 0;
-  const lengthLabel = ["Short", "Medium", "Detailed"][form.summaryLength - 1];
+  const lengthLabel = SUMMARY_LABELS[summaryLength(form.summaryLength)];
 
   function show(next: Phase, holdMs?: number) {
     clearTimeout(phaseTimer.current);
@@ -197,7 +199,7 @@ function SettingsPage() {
             e.currentTarget.requestSubmit();
           }
         }}
-        className="space-y-8"
+        className="relative space-y-8"
       >
         <section className="bg-surface rounded-lg border border-border p-6 space-y-4">
           <div>
@@ -308,13 +310,13 @@ function SettingsPage() {
           />
         </section>
 
-        <CalendarSection
+        {!local && <CalendarSection
           preferences={preferences}
           sync={form.autoSyncCalendar}
           setSync={(v) => update({ autoSyncCalendar: v })}
           connectGoogleCalendar={connectGoogleCalendar}
           disconnectGoogleCalendar={disconnectGoogleCalendar}
-        />
+        />}
 
         {/* Cache & Sync Management */}
         <section className="bg-surface rounded-lg border border-border p-6 space-y-4">
@@ -349,8 +351,13 @@ function SettingsPage() {
           </div>
         </section>
 
-        {/* Firebase Configuration Info Panel */}
-        <section className="bg-surface rounded-lg border border-border p-6 space-y-4">
+        {local ? (
+          <section className="bg-surface rounded-lg border border-border p-6 space-y-4">
+            <h3 className="font-bold">Local storage</h3>
+            <p className="text-sm text-muted-foreground">Mail and summaries are stored on this Mac.</p>
+            <p className="text-sm">Gemma is {local.model}.</p>
+          </section>
+        ) : <section className="bg-surface rounded-lg border border-border p-6 space-y-4">
           <h3 className="font-bold flex items-center gap-2">
             <Shield className="size-4 text-accent" />
             Firebase Integration Status
@@ -399,7 +406,7 @@ VITE_FIREBASE_APP_ID=1:123456789:web:abcd1234`}
               )}
             </div>
           )}
-        </section>
+        </section>}
 
         {/* Sticky so the status stays visible when Enter is pressed in a field near the top. */}
         <div className="sticky bottom-0 z-10 -mx-4 md:-mx-8 px-4 md:px-8 py-4 bg-background border-t border-border flex items-center justify-end gap-4">

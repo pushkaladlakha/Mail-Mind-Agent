@@ -161,6 +161,26 @@ class RequestTests(unittest.TestCase):
         self.assertIn("Subject: Final project submission guidelines", user)
         self.assertIn("by Friday 11:59 PM", user)
 
+    def test_summary_lengths_only_change_summary_instruction_and_output_budget(self):
+        expected = ("Write one sentence", "Write one or two concise sentences", "Use up to four concise sentences")
+        requests = []
+        for length, instruction in enumerate(expected, 1):
+            rec = Recorder((200, completion(GOOD_ANSWER)))
+            summarize(make_client(rec), summary_length=length)
+            payload = json.loads(rec.requests[0].content)
+            prompt = payload["messages"][0]["content"]
+            self.assertIn(instruction, prompt)
+            self.assertTrue(all(other not in prompt for other in expected if other != instruction))
+            self.assertNotIn("sentences", str(payload["response_format"]))
+            self.assertIn("Translate Hindi", prompt)
+            requests.append(payload)
+        self.assertGreater(requests[2]["max_tokens"], requests[1]["max_tokens"])
+        for request in requests[1:]:
+            self.assertEqual(request["response_format"], requests[0]["response_format"])
+            self.assertEqual(request["messages"][1], requests[0]["messages"][1])
+            self.assertEqual(request["messages"][0]["content"].split('- "category":')[1],
+                             requests[0]["messages"][0]["content"].split('- "category":')[1])
+
     def test_schema_matches_the_contract(self):
         props = EMAIL_INSIGHT_SCHEMA["properties"]
         self.assertEqual(set(props), {"summary", "category", "deadline", "action_required"})

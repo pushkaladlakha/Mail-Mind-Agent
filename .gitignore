@@ -39,3 +39,14 @@ backend/__pycache__/
 *.pyd
 .Python
 backend/token.json
+
+# Mail Mind desktop artifacts
+.mailmind-local/
+*.gguf
+*.safetensors
+mailmind-final.zip
+mailmind-final/
+client_secret*.json
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
