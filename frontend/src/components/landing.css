@@ -1276,7 +1276,6 @@
 }
 .cr-foot {
   border-color: var(--line);
-  background: var(--plate);
 }
 @media (hover: hover) and (pointer: fine) {
   .cr-row:hover .mm-plate {

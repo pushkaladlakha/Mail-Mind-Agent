@@ -104,7 +104,7 @@ const DEFAULT_PREFS: UserPreferences = {
   calendarEmail: "",
   googleCalendarApiKey: "",
   googleCalendarId: "",
-  darkMode: false,
+  darkMode: true,
   displayName: "",
 };
 
@@ -182,7 +182,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Theme lives outside preferences, so loading or clearing preferences can never undo it.
   // The <head> script in __root.tsx has already applied it before paint; this syncs React state.
-  const [darkMode, setDarkState] = useState(false);
+  const [darkMode, setDarkState] = useState(true);
   useEffect(() => setDarkState(readStoredDark()), []);
   const setDarkMode = (dark: boolean) => {
     applyDark(dark);

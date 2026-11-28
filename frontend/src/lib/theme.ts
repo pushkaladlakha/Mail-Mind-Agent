@@ -6,9 +6,9 @@ export const THEME_KEY = "mm_theme";
 
 export function readStoredDark(): boolean {
   try {
-    return localStorage.getItem(THEME_KEY) === "dark";
+    return localStorage.getItem(THEME_KEY) !== "light";
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -33,4 +33,4 @@ export function applyDark(dark: boolean) {
 }
 
 /** Inlined in <head> so the saved theme applies before first paint (no light flash). */
-export const themeBootScript = `try{var d=localStorage.getItem("${THEME_KEY}")==="dark",r=document.documentElement;if(d)r.classList.add("dark");r.style.colorScheme=d?"dark":"light"}catch(e){}`;
+export const themeBootScript = `(function(){var dark=true;try{dark=localStorage.getItem("${THEME_KEY}")!=="light"}catch(e){}var root=document.documentElement;root.classList.toggle("dark",dark);root.style.colorScheme=dark?"dark":"light"})()`;
