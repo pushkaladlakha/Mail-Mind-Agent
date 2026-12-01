@@ -30,6 +30,8 @@ from typing import Any, Mapping, Optional
 
 import httpx
 
+from summary_dates import remove_quoted_event_date
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_MODEL = "mailmind-gemma3-4b"
@@ -285,6 +287,7 @@ class CustomLLMClient:
         if choice.get("finish_reason") == "length":
             raise LLMError(f"The reply hit max_tokens ({MAX_TOKENS}) before the JSON was complete.")
         fields = parse_insight(content)
+        fields["summary"] = remove_quoted_event_date(fields["summary"], subject, body, received_on.isoformat())
 
         usage = data.get("usage")
         tokens = usage.get("completion_tokens") if isinstance(usage, dict) else None
