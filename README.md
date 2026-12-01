@@ -1,163 +1,130 @@
-# Mail Mind Workspace — Email AI Agent Monorepo
+# Mail Mind
 
-Welcome to the **Mail Mind** workspace. This repository is organized as a full-stack monorepo separating a modern React web dashboard from a Python-powered Email Intelligence Worker. It uses an offline machine learning model for priority triage and a self-hosted, fine-tuned Gemma 3 4B model for summaries, categories and deadlines, which also drive Google Calendar sync.
+Mail Mind helps IIT Delhi students find deadlines and action items in their webmail. A Random Forest flags important messages, and a fine-tuned Gemma 3 4B summarizes who needs to do what and when. On Apple Silicon, both models run on the Mac and the mailbox lives in SQLite.
 
-```
-├── backend/            # Python Email AI Agent Daemon (classification, self-hosted LLM, Calendar)
-├── frontend/           # Vite + TanStack Start React Dashboard Application
-├── package.json        # Root workspace controller scripts
-└── README.md           # Workspace guide (this file)
-```
+![Mail Mind’s sample inbox with priority folders, a message queue, and a selected assignment’s summary, extended deadline, and pipeline trace](docs/inbox-demo.png)
 
----
+## Try the sample inbox
 
-## 🚀 Key Features
-
-### 1. Offline RandomForest Priority Classification
-* **Local Triage Engine**: Integrates a custom Scikit-Learn `RandomForestClassifier` pipeline combined with TF-IDF Vectorization, yielding **93.95% accuracy** on the university email dataset.
-* **Unpickler Schema Safety**: Employs a custom preprocessor class (`preprocessing.EmailPreprocessor`) loaded dynamically upon script execution.
-* **Confidence Progress Indicator**: Displays real-time prediction confidence percentages (e.g., `91% Confidence`) on the email details card calculated via the model's `predict_proba()` method.
-
-### 2. Self-Hosted Summarisation Model
-* **OpenAI-Compatible Client**: `backend/llm_client.py` calls `{LLM_BASE_URL}/v1/chat/completions` on a vLLM or llama.cpp server (for example on Modal) that serves the fine-tuned Gemma 3 4B. No third-party AI API or per-user key is involved.
-* **Structured Output**: Each request asks for `response_format: json_schema` at temperature 0.1 and gets back `summary` (1–2 English sentences, even for Hindi/Hinglish mail), `category` (Academic, Admin, Deadline, Event or Other), `deadline` (`YYYY-MM-DD` or null) and `action_required`.
-* **Graceful Fallback**: If the model server is unset, unreachable or returns invalid output, the email keeps its random-forest priority and the summary falls back to the start of the body, tagged "Summary unavailable".
-
-### 3. Progressive 5-Email Chunked Sync
-* **Live Dashboard Insertion**: Fetches IMAP mailboxes and processes them in parallel chunks of 5. As each chunk resolves, the emails instantly render on the dashboard list in real time, avoiding long loading screens.
-* **Fail-Safe Persistence**: Saves progress to `localStorage` and `Firestore` after each chunk. If the model server fails partway through a sync, every chunk processed before it stays saved.
-
----
-
-## 🛠️ Root Convenience Scripts
-
-You can execute standard operations directly from the root of the project without changing directories:
-
-### 💻 Frontend Web Application
-* **Start Dev Server**: `npm run dev` (Runs on `http://localhost:8080/`)
-* **Production Build**: `npm run build`
-* **Preview Build**: `npm run preview`
-* **Linting / Formatting**: `npm run lint` / `npm run format`
-
-### 🐍 Python AI Agent Daemon
-* **Install Python Dependencies**: `npm run backend:install`
-* **Execute Python Worker**: `npm run backend:run`
-
----
-
-## 📂 Folder Breakdown
-
-### 💻 `frontend/`
-A **Vite + TanStack Start** React web application.
-* **Source Code**: Routes, CSS variables, icons, and state hooks live in [frontend/src/](frontend/src/).
-* **Subprocess Bridge**: `webmail.functions.ts` handles spawning the virtual environment Python executable to run classification backend tasks.
-* **Secrets Configuration**: Environment secrets live in `frontend/.env`.
-
-### 🐍 `backend/`
-The **Python Email AI Agent daemon** worker.
-* **Main Script**: `backend/main.py` runs a continuous loop polling university webmails, loading the ML classifier, summarising with the self-hosted LLM, and syncing events.
-* **Trained Model**: The unpickled RandomForest pipeline lives in `backend/models/random_forest_tfidf.joblib`.
-* **Secrets Configuration**: Environment secrets live in `backend/.env`.
-
----
-
-## 🚀 Setting Up & Launching Locally
-
-1. **Clone and Install Frontend Dependencies**:
-   ```bash
-   npm install
-   ```
-2. **Set up Python Virtual Environment**:
-   ```bash
-   python3 -m venv .venv
-   source .venv/bin/activate   # On Windows: .venv\Scripts\activate
-   npm run backend:install
-   ```
-3. **Train the ML model**:
-   ```bash
-   python3 backend/train.py
-   ```
-4. **Point at the summarisation model**: copy `backend/.env.example` to `backend/.env` and set `LLM_BASE_URL` to your vLLM or llama.cpp server (for example `http://localhost:8000/v1`). Without it, emails are still classified, but summaries fall back to the start of the body.
-5. **Run the backend tests** (no network or model server needed):
-   ```bash
-   cd backend && python3 -m unittest discover -s tests -v
-   ```
-6. **Launch Development Environment**:
-   ```bash
-   npm run dev
-   ```
-
----
-
-## 🌐 Production Hosting Guidelines
-
-Mail Mind is designed as a **decoupled application** for production hosting. The frontend runs as a serverless web app on **Vercel**, and the Python intelligence engine runs as a web service + background polling daemon on **Render**.
-
----
-
-### 1. 🐍 Python Backend (Render Web Service)
-
-Deploy the `backend` folder to **Render** as a **Web Service**:
-
-* **Root Directory:** `backend`
-* **Build Command:** `pip install -r requirements.txt`
-* **Start Command:** `python -m uvicorn api:app --host 0.0.0.0 --port $PORT`
-* **Environment Variables on Render:**
-  * `NEON_DATABASE_URL`: Connection string to your Neon PostgreSQL database (used for checking already processed email UIDs and logs).
-  * `LLM_BASE_URL`: Base URL of the OpenAI-compatible server hosting the fine-tuned Gemma 3 4B (for example your Modal vLLM endpoint). Optional: `LLM_MODEL` (default `mailmind-gemma3-4b`), `LLM_API_KEY` (default `not-needed`), `LLM_TIMEOUT_SECONDS` (default `30`).
-  * `IMAP_USER` / `IMAP_PASSWORD`: Credentials for the background continuous email polling loop. *(Leave empty if you want to disable background daemon polling and only allow manual user syncs on the website).*
-  * `GOOGLE_CREDENTIALS_JSON_CONTENT`: A raw string of your `credentials.json` file. Allows Google Calendar integration without writing static credential files.
-  * `GOOGLE_TOKEN_JSON_CONTENT`: A raw string of your generated `token.json` file. Allows background Google OAuth2 authentication in headless cloud environments (first run `python backend/calendar_sync.py --auth` locally to generate your token).
-
----
-
-### 2. 💻 React Frontend (Vercel Web App)
-
-Deploy the `frontend` folder to **Vercel** as a **Web Project**:
-
-* **Root Directory:** `frontend`
-* **Framework Preset:** Select **Other** (allows Nitro to configure Vercel output).
-* **Build Command:** `npm run build`
-* **Environment Variables on Vercel:**
-  * `BACKEND_API_URL`: Set to your live Render backend URL (e.g. `https://mail-mind-agent.onrender.com`).
-  * `NITRO_PRESET`: Set to `vercel`.
-
-
-## Local Mail Mind on Apple Silicon
-
-Use native arm64 Python 3.12+ and Node.js 22+. Allow about 10–15 GB of free
-space for the one-time setup and downloaded model. Keep the Kaggle
-`mailmind-final.zip` outside Git. Setup downloads the pretrained Gemma 3 4B
-PT GGUF and a pinned Metal runtime, verifies their checksums, and converts
-the supplied adapter. Drafted prompts and model calls use loopback during
-daily use.
+You need Node.js 22.12 or newer and npm. Run these commands from the repository root.
 
 ```sh
-cd "$HOME/Desktop/mail_mind/Mail-Mind-Agent-git"
-./scripts/setup-mac --model-only --archive "$HOME/Desktop/mail_mind/mailmind-final.zip"
+npm ci --prefix frontend
+npm run dev
+```
+
+Open [the sign-in page](http://localhost:8080/connect) and choose **Try Demo Mode**. It uses fictional campus emails and works without IITD credentials, Firebase, Python, or model weights. Press `j` and `k` to move between messages, `/` to search, or drag the divider to give the reader more room.
+
+## How an email reaches the inbox
+
+1. **Fetch.** The desktop app signs in to IITD webmail over IMAP. It records each account’s message IDs and sync checkpoint in SQLite so fetching again skips mail already stored.
+2. **Triage.** An urgency regex supplies a feature to the shipped TF-IDF and 200-tree Random Forest pipeline. The classifier predicts **important** or **low priority** and reports its confidence.
+3. **Summarize.** Gemma reads the message and produces four fields, with an English summary for English, Hindi, or Hinglish mail. The inspector offers **Short**, **Medium**, and **Detailed** summaries. Each length is cached separately. If Gemma is unavailable, the inbox still shows the message and its Stage 1 result.
+4. **File.** The app combines importance, message kind, and deadline proximity to choose **Urgent**, **Academic**, **Admin**, or **Low priority**. For example, an important academic assignment due tomorrow can appear under Urgent.
+
+For example, a notice asking students to submit a lab report through Moodle by 5 December 2026 could produce this result.
+
+```json
+{
+  "summary": "Submit the lab report through Moodle by 5 December.",
+  "category": "Deadline",
+  "deadline": "2026-12-05",
+  "action_required": true
+}
+```
+
+An unresolved deadline is stored as JSON `null`. The original email stays available beside the summary. [Triage logic](backend/triage_pipeline.py) · [Inbox rules](frontend/src/lib/triage.ts)
+
+## Model evaluation
+
+The same **702 held-out emails** were processed twice on the local Gemma 3 4B pretrained base, once with the Mail Mind LoRA adapter disabled and once with it enabled. Both runs used the Q4_K_M base, the Medium prompt, greedy decoding, a 256-token output budget, and one attempt per email with unconstrained generation.
+
+| First-response metric | Adapter off | Adapter on |
+| --- | ---: | ---: |
+| Valid four-field JSON | 2/702 (0.3%) | **698/702 (99.4%)** |
+| Category macro-F1 across five classes | 0.003 | **0.897** |
+| Exact deadline among 67 emails with a labeled date | 0/67 | **57/67 (85.1%)** |
+| Action-required F1 | 0.031 | **0.786** |
+
+Four inputs exceeded the context window. Summary quality was evaluated separately. In a random sample of 70 adapter-on summaries, a single AI reviewer checked each against its source email. **46/70** had support for every checked factual claim, **40/70** covered the key information, and **27/70** met both criteria.
+
+## Run your IITD mailbox on a Mac
+
+**One-time setup.** Use an Apple Silicon Mac with native Python 3.12+, Node.js 22.12+, and npm. Allow roughly 10–15 GB of free disk space for setup. You need the separately supplied `mailmind-final.zip` archive containing the Mail Mind LoRA adapter, tokenizer, and training metadata. The Random Forest is included in the repository.
+
+From the repository root, point `--archive` to your copy.
+
+```sh
 ./scripts/setup-mac --archive "$HOME/Desktop/mail_mind/mailmind-final.zip"
 ```
 
-The first command is an optional standalone adapter check. Full setup repeats
-the check and installs **Mail Mind.command** and **Stop Mail Mind.command** on
-the Desktop. For subsequent standalone checks, use:
+Setup downloads and verifies the pretrained base and pinned llama.cpp runtime, converts the adapter, runs a model smoke test, and installs two Desktop shortcuts. Check the setup output for **Local Gemma smoke test passed**. A failed model check still allows inbox setup to finish. [Setup script](scripts/setup-mac) · [Adapter verification](scripts/prepare-model.py)
+
+| Daily task | What to do |
+| --- | --- |
+| Start | Double-click **Mail Mind.command**. It opens the IITD sign-in page at `http://127.0.0.1:8080/connect` in your default browser. Opening it again reuses the running services. |
+| Fetch | Sign in, open the inbox Sync menu, and choose **Fetch new mail**. The menu also lets you fetch older messages. |
+| Stop | Double-click **Stop Mail Mind.command** to stop the UI, API, and Gemma and release model memory. |
+
+**Storage and privacy.** The desktop app connects to IITD to fetch mail. Inference runs on loopback, and the local build bypasses Firebase. Fetched mail, summary variants, preferences, and sync checkpoints live in `~/Library/Application Support/Mail Mind/mailmind.sqlite3`. The account selection and webmail password stay in the current browser tab’s session for sync. Signing out clears that session and keeps the cached mailbox on the Mac.
+
+<details>
+<summary>Check the running instance or test the adapter separately</summary>
+
+Check the supervisor from the repository root.
+
+```sh
+python3 scripts/local_supervisor.py status
+```
+
+The supervisor reports its readiness and model process ID. It prints `null` when the app is stopped. The UI, API, and model use loopback ports `8080`, `8765`, and `8766`. Service logs are in `~/Library/Application Support/Mail Mind/`.
+
+Stop Mail Mind before running the standalone adapter check so the test can use port `8766`.
+
+```sh
+./scripts/setup-mac --model-only --archive "$HOME/Desktop/mail_mind/mailmind-final.zip"
+```
+
+After setup, you can rerun the smoke test against the prepared model.
 
 ```sh
 support="$HOME/Library/Application Support/Mail Mind"
 "$support/venv/bin/python" backend/tests/smoke_local_model.py "$support/model.json"
 ```
 
-Stop the app before the standalone check so it can use port 8766. After setup,
-double-click **Mail Mind.command**. It opens the default browser at
-`http://127.0.0.1:8080/`. Another launch opens the running instance.
-Double-click **Stop Mail Mind.command** to stop the web, API, and model
-processes. Logs are in the same Application Support folder.
+</details>
 
-Use the landing page’s sign-in action and enter your IITD webmail credentials.
-Use the inbox Sync menu to fetch mail. Mail, summaries, preferences, and the
-IMAP UID checkpoint are stored in `~/Library/Application Support/Mail Mind/mailmind.sqlite3`.
-The existing sign-in flow keeps the password in the current browser tab’s
-session for sync. Logging out clears it. Cached mail remains on this Mac.
+## Development and hosted mode
 
-Local mode is selected when building and starting the desktop app. Regular
-`npm run dev` and the existing hosted configuration use the original path.
+The frontend uses React, TanStack Start, and Vite. The desktop launcher selects the local build with `MAILMIND_MODE=local`. The regular web build supports Firebase Auth and Firestore, a FastAPI backend selected with `BACKEND_API_URL`, and a self-hosted OpenAI-compatible model server selected with `LLM_BASE_URL`. [Frontend configuration](frontend/.env.example) · [Backend configuration](backend/.env.example)
+
+| Component | Entry point |
+| --- | --- |
+| Inbox UI and keyboard navigation | [TriageWorkspace.tsx](frontend/src/components/TriageWorkspace.tsx) |
+| Local IITD sync and mailbox storage | [Local API](backend/local_api.py) · [SQLite store](backend/local_store.py) |
+| Model inference | [Local llama.cpp client](backend/local_gemma.py) · [Hosted model client](backend/llm_client.py) |
+| Hosted API and optional polling worker | [FastAPI app](backend/api.py) · [IMAP and calendar worker](backend/main.py) |
+
+To build the frontend, run `npm run build --prefix frontend`. After Mac setup, run the backend fixture suite with the installed Python environment.
+
+```sh
+(cd backend && "$HOME/Library/Application Support/Mail Mind/venv/bin/python" -m unittest discover -s tests -v)
+```
+
+<details>
+<summary>Hosted backend setup</summary>
+
+From the repository root, create a development environment and start FastAPI.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r backend/requirements.txt
+(cd backend && python -m uvicorn api:app --reload)
+```
+
+Set `BACKEND_API_URL=http://127.0.0.1:8000` in `frontend/.env` to use that API during web development. Set `LLM_BASE_URL` in `backend/.env` for hosted summaries. The hosted web build targets Vercel. Set its backend URL explicitly when deploying your own instance.
+
+The optional polling worker uses Neon PostgreSQL for processed message IDs and run logs, and Google Calendar for extracted events. Its IMAP, database, model, and calendar settings are separate from the desktop setup. [Worker configuration](backend/config.py) · [Calendar integration](backend/calendar_sync.py)
+
+</details>
