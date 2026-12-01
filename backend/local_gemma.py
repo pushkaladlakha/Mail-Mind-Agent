@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
+from summary_dates import remove_quoted_event_date
 from llm_client import CATEGORIES, EMAIL_INSIGHT_SCHEMA, SUMMARY_OPTIONS, EmailInsight, LLMError, parse_insight
 
 MODEL_URL = "http://127.0.0.1:8766"
@@ -106,6 +107,7 @@ class LocalGemma:
         fields = strict_insight(result.get("content"))
         if length == 1 and not re.fullmatch(SHORT_SENTENCE, fields["summary"]):
             raise LLMError("Local Gemma did not return one short sentence.")
+        fields["summary"] = remove_quoted_event_date(fields["summary"], mail["subject"], mail["body"], mail["sent_at"])
         tokens = result.get("tokens_predicted")
         return EmailInsight(**fields, model="Mail Mind Gemma", latency_ms=(time.monotonic()-started)*1000,
                             completion_tokens=tokens if isinstance(tokens, int) else None)

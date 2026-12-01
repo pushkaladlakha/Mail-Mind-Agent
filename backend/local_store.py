@@ -4,6 +4,7 @@ import json
 import sqlite3
 from contextlib import closing, contextmanager
 
+from summary_dates import remove_quoted_event_date
 from triage_pipeline import fallback_result, insight_result
 
 SCHEMA = """
@@ -179,6 +180,10 @@ class LocalStore:
 
 
 def to_email(row, variants):
+    # Apply the same rule to summaries cached by earlier versions, without regenerating them.
+    def display_summary(summary):
+        return remove_quoted_event_date(summary, row["subject"], row["body"], row["sent_at"]) if summary else summary
+
     triage = json.loads(row["triage"]) if row["triage"] else fallback_result(
         row["id"], row["body"], json.loads(row["stage1"]), "Local summary pending",
     )
@@ -191,9 +196,9 @@ def to_email(row, variants):
         "mlConfidence": triage["ml_confidence"], "mlPrediction": triage["ml_prediction"],
         "mlModelLoaded": triage["ml_model_loaded"], "trace": triage["trace"],
         "actionRequired": triage.get("action_required"),
-        "summary": triage["summary"] if row["triage"] else "",
+        "summary": display_summary(triage["summary"]) if row["triage"] else "",
         "summaryLength": triage.get("summaryLength"),
-        "summariesByLength": {n: r["summary"] for n, r in variants.items() if r["state"] == "ready"},
+        "summariesByLength": {n: display_summary(r["summary"]) for n, r in variants.items() if r["state"] == "ready"},
         "summaryStates": {n: {"state": r["state"], "error": r["error"]} for n, r in variants.items()},
         "extractedDates": [
             {"date": entry["date"] + "T23:59:00", "label": entry["label"], "allDay": True}
