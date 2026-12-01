@@ -76,7 +76,6 @@ function SettingsPage() {
     preferences, 
     savePreferences, 
     firebaseConfigured, 
-    user, 
     isDemoMode, 
     logOut, 
     connectGoogleCalendar, 
@@ -172,8 +171,6 @@ function SettingsPage() {
     invalid: "Fix the highlighted field to save.",
     error: "Couldn't save. Try again.",
   };
-
-  const displayEmail = user?.email || "student.24@iit.ac.in";
 
   return (
     <div className="px-4 pt-4 md:px-8 md:pt-8 max-w-3xl mx-auto space-y-8">

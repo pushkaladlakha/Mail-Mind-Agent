@@ -24,20 +24,19 @@ const isConfigured = !localMode && !!(
   firebaseConfig.projectId !== "your_firebase_project_id_here"
 );
 
-let app;
 let auth: ReturnType<typeof getAuth> | null = null;
 let db: ReturnType<typeof getFirestore> | null = null;
 let analytics: ReturnType<typeof getAnalytics> | null = null;
 
 if (isConfigured) {
   try {
-    app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
+    const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
     auth = getAuth(app);
     db = getFirestore(app);
     
     // Initialize analytics conditionally if supported in this environment
     isSupported().then((supported) => {
-      if (supported && app) {
+      if (supported) {
         analytics = getAnalytics(app);
       }
     });

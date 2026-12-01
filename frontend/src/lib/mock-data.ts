@@ -222,37 +222,3 @@ export const emails: Email[] = [
     priorityScore: 30,
   },
 ];
-
-export const getEmailById = (id: string) => emails.find((e) => e.id === id);
-export const getImportant = () => emails.filter((e) => e.category === "important");
-export const getLowPriority = () => emails.filter((e) => e.category === "low_priority");
-export const getWithDates = () => emails.filter((e) => e.extractedDates.length > 0);
-export const getUnread = () => emails.filter((e) => e.unread);
-
-export const getAllExtractedDates = () =>
-  emails
-    .flatMap((e) =>
-      e.extractedDates.map((d) => ({ ...d, emailId: e.id, kind: e.kind, sender: e.sender, subject: e.subject })),
-    )
-    .sort((a, b) => +new Date(a.date) - +new Date(b.date));
-
-export const stats = () => ({
-  scanned: emails.length * 12 + 18, // mock realism
-  important: getImportant().length,
-  lowPriority: getLowPriority().length,
-  deadlines: getAllExtractedDates().length,
-  timeSavedHours: 1.2,
-  noisePct: Math.round((getLowPriority().length / emails.length) * 100),
-});
-
-export const categoryBreakdown = () => {
-  const total = emails.length;
-  const academic = emails.filter((e) => ["academic", "exam", "lab"].includes(e.kind)).length;
-  const events = emails.filter((e) => ["event", "admin"].includes(e.kind)).length;
-  const promo = emails.filter((e) => ["promo", "newsletter"].includes(e.kind)).length;
-  return {
-    academic: Math.round((academic / total) * 100),
-    events: Math.round((events / total) * 100),
-    promo: Math.round((promo / total) * 100),
-  };
-};

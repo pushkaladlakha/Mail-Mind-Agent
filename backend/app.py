@@ -1,5 +1,4 @@
 import streamlit as st
-import pandas as pd
 
 from webmail_fetcher import fetch_latest_emails
 from predict import predict_batch, predict_single_email

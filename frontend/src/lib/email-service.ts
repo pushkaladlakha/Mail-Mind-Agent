@@ -1,4 +1,4 @@
-import { Email, EmailCategory, EmailKind, ExtractedDate } from "./mock-data";
+import type { EmailCategory, EmailKind, ExtractedDate } from "./mock-data";
 
 // 1. Clean email body (strip signatures, quoted replies, unnecessary headers)
 export function cleanEmailBody(body: string): string {
@@ -49,7 +49,6 @@ export function classifyEmail(subject: string, body: string): EmailCategory {
 // 3. Demo-mode summarizer: canned output by keyword, no model call
 export function summarizeDemoEmail(
   subject: string,
-  sender: string,
   cleanedBody: string,
   category: EmailCategory
 ): {
@@ -175,7 +174,6 @@ const NEW_EMAILS_POOL = [
 
 // Fetch workflow (incremental sync)
 export async function fetchMailbox(
-  uid: string,
   lastCheckpoint: number
 ): Promise<Array<{
   id: string;
@@ -188,16 +186,8 @@ export async function fetchMailbox(
   // Simulate network wait
   await new Promise((resolve) => setTimeout(resolve, 1100));
 
-  const nowTime = +new Date();
-  
-  // If checkpoint exists and is recent (meaning we already did the first sync), return nothing new
-  if (lastCheckpoint > 0) {
-    const timeDifference = nowTime - lastCheckpoint;
-    // If last sync was less than 4 seconds ago, assume no new mails have arrived in the mailbox
-    if (timeDifference < 8000) {
-      return [];
-    }
-  }
+  const nowTime = Date.now();
+  if (lastCheckpoint > 0 && nowTime - lastCheckpoint < 8000) return [];
 
   // Generate dynamic incoming emails timestamps relative to now
   return NEW_EMAILS_POOL.map((item, index) => {

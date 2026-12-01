@@ -17,7 +17,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
-import { ArrowLeft, Calendar, CheckCircle2, Star, StickyNote, Trash2, Cpu, Flame } from "lucide-react";
+import { ArrowLeft, Calendar, CheckCircle2, Star, StickyNote, Trash2, Cpu } from "lucide-react";
 
 export const Route = createFileRoute("/_app/email/$id")({
   head: () => ({ meta: [{ title: "Email — Mail Mind" }] }),

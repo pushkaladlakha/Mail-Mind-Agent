@@ -558,7 +558,7 @@ function HostedAuthProvider({ children }: { children: React.ReactNode }) {
         lastCheckpoint = stored ? parseInt(stored, 10) : 0;
 
         setSyncStatus("fetching");
-        const newRawEmails = await fetchMailbox(user.uid, lastCheckpoint);
+        const newRawEmails = await fetchMailbox(lastCheckpoint);
 
         if (newRawEmails.length === 0) {
           setSyncStatus("complete");
@@ -582,7 +582,7 @@ function HostedAuthProvider({ children }: { children: React.ReactNode }) {
           setSyncStatus("summarizing");
           await new Promise((r) => setTimeout(r, 250));
           const cleanedBody = cleanEmailBody(item.body);
-          const aiTriage = summarizeDemoEmail(item.subject, item.sender, cleanedBody, category);
+          const aiTriage = summarizeDemoEmail(item.subject, cleanedBody, category);
 
           processedEmails.push({
             id: item.id,
@@ -674,8 +674,8 @@ function HostedAuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       const liveEmails = result.emails;
-      const serverHighestUid = (result as any).highestUid || 0;
-      rememberDisplayName(user.email!, (result as { displayName?: string | null }).displayName);
+      const serverHighestUid = result.highestUid || 0;
+      rememberDisplayName(user.email!, result.displayName);
 
       if (liveEmails.length === 0) {
         // Still update the UID tracker even if no new emails

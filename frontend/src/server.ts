@@ -1,4 +1,3 @@
-import "./lib/error-capture";
 import { localMode } from "./lib/local-mode";
 
 import { consumeLastCapturedError } from "./lib/error-capture";

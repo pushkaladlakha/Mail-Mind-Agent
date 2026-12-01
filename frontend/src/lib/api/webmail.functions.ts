@@ -17,6 +17,20 @@ function getBackendUrl(): string | undefined {
   return undefined;
 }
 
+async function postBackend(url: string, payload: unknown, caller: string) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    console.error(`[${caller}] Proxy responded with status ${response.status}:`, detail);
+    throw new Error(`Proxy error! Status ${response.status}: ${detail || "No response details"}`);
+  }
+  return response.json();
+}
+
 export const verifyWebmailCredentials = createServerFn({ method: "POST" })
   .inputValidator(z.object({
     email: z.string().email(),
@@ -37,19 +51,7 @@ export const verifyWebmailCredentials = createServerFn({ method: "POST" })
       const apiUrl = backendUrl.endsWith("/") ? `${backendUrl}api/imap/login` : `${backendUrl}/api/imap/login`;
       console.log(`[verifyWebmailCredentials] Proxying login request to: ${apiUrl}`);
       try {
-        const response = await fetch(apiUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password, imapHost, imapPort }),
-        });
-
-        if (!response.ok) {
-          const errText = await response.text().catch(() => "");
-          console.error(`[verifyWebmailCredentials] Proxy responded with status ${response.status}:`, errText);
-          throw new Error(`Proxy error! Status ${response.status}: ${errText || "No response details"}`);
-        }
-
-        const resData = (await response.json()) as any;
+        const resData = await postBackend(apiUrl, data, "verifyWebmailCredentials");
         console.log(`[verifyWebmailCredentials] Proxy returned success:`, !!resData?.success);
         return {
           success: !!resData?.success,
@@ -177,6 +179,27 @@ export const checkCalendarConnection = createServerFn({ method: "GET" })
     }
   });
 
+interface FetchedEmail {
+  id: string;
+  uid: number;
+  sender: string;
+  senderEmail: string;
+  subject: string;
+  body: string;
+  receivedAt: string;
+}
+
+type FetchResult =
+  | {
+      success: true;
+      emails: FetchedEmail[];
+      highestUid: number;
+      totalInbox: number;
+      displayName?: string | null;
+      error?: string;
+    }
+  | { success: false; error: string };
+
 export const fetchRealEmails = createServerFn({ method: "POST" })
   .inputValidator(z.object({
     email: z.string().email(),
@@ -188,7 +211,7 @@ export const fetchRealEmails = createServerFn({ method: "POST" })
     count: z.number().min(1).max(500).default(15),
     skipCount: z.number().min(0).default(0),
   }))
-  .handler(async ({ data }) => {
+  .handler(async ({ data }): Promise<FetchResult> => {
     const { email, password, imapHost, imapPort, mode, lastUid, count, skipCount } = data;
 
     const backendUrl = getBackendUrl();
@@ -197,19 +220,7 @@ export const fetchRealEmails = createServerFn({ method: "POST" })
       const apiUrl = backendUrl.endsWith("/") ? `${backendUrl}api/imap/fetch` : `${backendUrl}/api/imap/fetch`;
       console.log(`[fetchRealEmails] Proxying fetch request to: ${apiUrl}`);
       try {
-        const response = await fetch(apiUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password, imapHost, imapPort, mode, lastUid, count, skipCount }),
-        });
-
-        if (!response.ok) {
-          const errText = await response.text().catch(() => "");
-          console.error(`[fetchRealEmails] Proxy responded with status ${response.status}:`, errText);
-          throw new Error(`Proxy error! Status ${response.status}: ${errText || "No response details"}`);
-        }
-
-        const resData = (await response.json()) as any;
+        const resData = await postBackend(apiUrl, data, "fetchRealEmails");
         console.log(`[fetchRealEmails] Proxy returned success: ${!!resData?.success}, count: ${resData?.emails?.length || 0}`);
         return resData;
       } catch (err: any) {
@@ -297,74 +308,47 @@ export const fetchRealEmails = createServerFn({ method: "POST" })
       ]);
 
       const lock = await client.getMailboxLock("INBOX");
-      const emailsList: any[] = [];
+      const emailsList: FetchedEmail[] = [];
       let highestUid = lastUid || 0;
 
       try {
-        const totalInbox = client.mailbox.exists;
-
-        if (totalInbox > 0) {
-          if (mode === "since_last" && lastUid && lastUid > 0) {
-            // MODE A: Fetch all emails with UID greater than lastUid
-            const searchResults = await client.search({ uid: `${lastUid + 1}:*` });
-
-            if (searchResults.length > 0) {
-              const messages = client.fetch(searchResults, {
-                source: true,
-                envelope: true,
-                uid: true,
-              });
-
-              for await (const msg of messages) {
-                // Skip the lastUid itself (IMAP range is inclusive)
-                if (msg.uid <= lastUid) continue;
-
-                const parsed = await simpleParser(msg.source);
-                if (msg.uid > highestUid) highestUid = msg.uid;
-
-                emailsList.push({
-                  id: `live-${msg.uid}`,
-                  uid: msg.uid,
-                  sender: parsed.from?.text || msg.envelope.from?.[0]?.name || "Unknown",
-                  senderEmail: parsed.from?.value?.[0]?.address || msg.envelope.from?.[0]?.address || "unknown@iitd.ac.in",
-                  subject: parsed.subject || "(No Subject)",
-                  body: parsed.text || parsed.html || "(No content preview)",
-                  receivedAt: parsed.date?.toISOString() || msg.envelope.date?.toISOString() || new Date().toISOString()
-                });
-              }
-            }
+        const totalInbox = client.mailbox && client.mailbox.exists;
+        if (totalInbox) {
+          const incremental = mode === "since_last" && lastUid !== undefined && lastUid > 0;
+          let range: string | number[] | false = false;
+          if (incremental) {
+            const sequenceNumbers = await client.search({ uid: `${lastUid + 1}:*` });
+            if (sequenceNumbers && sequenceNumbers.length) range = sequenceNumbers;
           } else {
-            // MODE B: Fetch latest N emails by sequence number (optionally skipping recent ones for historical bottom-sync)
-            const remainingInbox = Math.max(0, totalInbox - (skipCount || 0));
-            const fetchCount = Math.min(count, remainingInbox);
+            const end = Math.max(0, totalInbox - (skipCount || 0));
+            const limit = Math.min(count, end);
+            if (limit > 0) range = `${Math.max(1, end - limit + 1)}:${end}`;
+          }
 
-            if (fetchCount > 0) {
-              const endSeq = remainingInbox;
-              const startSeq = Math.max(1, remainingInbox - fetchCount + 1);
+          if (range) {
+            for await (const msg of client.fetch(range, { source: true, envelope: true, uid: true })) {
+              // An inclusive IMAP search can return the last UID again.
+              if (incremental && msg.uid <= lastUid) continue;
+              // imapflow types optional fetch fields independently of the query above.
+              const parsed = await simpleParser(msg.source!);
+              highestUid = Math.max(highestUid, msg.uid);
+              if (!skipCount && lastUid && msg.uid <= lastUid) continue;
 
-              const messages = client.fetch(`${startSeq}:${endSeq}`, {
-                source: true,
-                envelope: true,
-                uid: true,
+              emailsList.push({
+                id: `live-${msg.uid}`,
+                uid: msg.uid,
+                sender: parsed.from?.text || msg.envelope!.from?.[0]?.name || "Unknown",
+                senderEmail:
+                  parsed.from?.value?.[0]?.address ||
+                  msg.envelope!.from?.[0]?.address ||
+                  "unknown@iitd.ac.in",
+                subject: parsed.subject || "(No Subject)",
+                body: parsed.text || parsed.html || "(No content preview)",
+                receivedAt:
+                  parsed.date?.toISOString() ||
+                  msg.envelope!.date?.toISOString() ||
+                  new Date().toISOString(),
               });
-
-              for await (const msg of messages) {
-                const parsed = await simpleParser(msg.source);
-                if (msg.uid > highestUid) highestUid = msg.uid;
-
-                // Collision guard: if we have a lastUid, skip emails already fetched (only relevant if not offset-fetching)
-                if (lastUid && msg.uid <= lastUid && !skipCount) continue;
-
-                emailsList.push({
-                  id: `live-${msg.uid}`,
-                  uid: msg.uid,
-                  sender: parsed.from?.text || msg.envelope.from?.[0]?.name || "Unknown",
-                  senderEmail: parsed.from?.value?.[0]?.address || msg.envelope.from?.[0]?.address || "unknown@iitd.ac.in",
-                  subject: parsed.subject || "(No Subject)",
-                  body: parsed.text || parsed.html || "(No content preview)",
-                  receivedAt: parsed.date?.toISOString() || msg.envelope.date?.toISOString() || new Date().toISOString()
-                });
-              }
             }
           }
         }
@@ -379,13 +363,13 @@ export const fetchRealEmails = createServerFn({ method: "POST" })
       await client.logout();
 
       // Sort descending (latest first)
-      emailsList.sort((a: any, b: any) => b.uid - a.uid);
+      emailsList.sort((a, b) => b.uid - a.uid);
 
       return {
         success: true,
         emails: emailsList,
         highestUid,
-        totalInbox: client.mailbox?.exists || 0,
+        totalInbox: (client.mailbox && client.mailbox.exists) || 0,
         displayName,
       };
     } catch (err: any) {
@@ -412,31 +396,8 @@ export const classifyAndSummarizeEmailFn = createServerFn({ method: "POST" })
       const apiUrl = backendUrl.endsWith("/") ? `${backendUrl}api/classify` : `${backendUrl}/api/classify`;
       console.log(`[classifyAndSummarizeEmailFn] Proxying single classify to: ${apiUrl}`);
       try {
-        const payload = {
-          emails: [{
-            id: "single-1",
-            subject: data.subject,
-            sender: data.sender,
-            body: data.body,
-            receivedAt: data.receivedAt,
-            summaryLength: data.summaryLength,
-            summaryOnly: data.summaryOnly,
-          }],
-        };
-
-        const response = await fetch(apiUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-
-        if (!response.ok) {
-          const errText = await response.text().catch(() => "");
-          console.error(`[classifyAndSummarizeEmailFn] Proxy responded with status ${response.status}:`, errText);
-          throw new Error(`Proxy error! Status ${response.status}: ${errText || "No response details"}`);
-        }
-
-        const resData = (await response.json()) as any;
+        const payload = { emails: [{ id: "single-1", ...data }] };
+        const resData = await postBackend(apiUrl, payload, "classifyAndSummarizeEmailFn");
         if (resData && resData.success && resData.results && resData.results.length > 0) {
           return { success: true, ...resData.results[0] };
         }
@@ -449,48 +410,9 @@ export const classifyAndSummarizeEmailFn = createServerFn({ method: "POST" })
 
     // 2. Otherwise fall back to local subprocess (local dev)
     try {
-      const { execFileSync } = await import("child_process");
-      const path = await import("path");
-
-      let workspaceRoot = process.cwd();
-      if (workspaceRoot.endsWith("frontend") || workspaceRoot.endsWith("frontend/")) {
-        workspaceRoot = path.dirname(workspaceRoot);
-      }
-
-      const backendDir = path.join(workspaceRoot, "backend");
-      const { existsSync } = await import("fs");
-
-      let pythonPath = path.join(workspaceRoot, ".venv", "bin", "python");
-      if (!existsSync(pythonPath)) {
-        // Try Windows virtual env path structure
-        const winPython = path.join(workspaceRoot, ".venv", "Scripts", "python.exe");
-        if (existsSync(winPython)) {
-          pythonPath = winPython;
-        } else {
-          // Fall back to system python3 command or custom path variable
-          pythonPath = process.env.PYTHON_PATH || "python3";
-        }
-      }
-
-      const scriptPath = path.join(backendDir, "classify_and_summarize.py");
-
-      const inputStr = JSON.stringify({
-        subject: data.subject,
-        sender: data.sender,
-        body: data.body,
-        received_at: data.receivedAt,
-        summaryLength: data.summaryLength,
-        summaryOnly: data.summaryOnly,
-      });
-
-      const output = execFileSync(pythonPath, [scriptPath], {
-        input: inputStr,
-        encoding: "utf-8",
-        cwd: backendDir,
-      });
-
-      const result = JSON.parse(output);
-      return { success: true, ...result };
+      const { runClassifier } = await import("./classifier.server");
+      const { receivedAt, ...email } = data;
+      return { success: true, ...runClassifier({ ...email, received_at: receivedAt }) };
     } catch (err: any) {
       console.error("Failed to run classify_and_summarize.py subprocess:", err);
       return { success: false, error: err.message };
@@ -516,31 +438,7 @@ export const classifyAndSummarizeEmailsBatchFn = createServerFn({ method: "POST"
       const apiUrl = backendUrl.endsWith("/") ? `${backendUrl}api/classify` : `${backendUrl}/api/classify`;
       console.log(`[classifyAndSummarizeEmailsBatchFn] Proxying batch classify to: ${apiUrl}`);
       try {
-        const payload = {
-          emails: data.emails.map(e => ({
-            id: e.id,
-            subject: e.subject,
-            sender: e.sender,
-            body: e.body,
-            receivedAt: e.receivedAt,
-            summaryLength: e.summaryLength,
-          })),
-        };
-
-        const response = await fetch(apiUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-
-        if (!response.ok) {
-          const errText = await response.text().catch(() => "");
-          console.error(`[classifyAndSummarizeEmailsBatchFn] Proxy responded with status ${response.status}:`, errText);
-          throw new Error(`Proxy error! Status ${response.status}: ${errText || "No response details"}`);
-        }
-
-        const resData = (await response.json()) as any;
-        return resData;
+        return await postBackend(apiUrl, data, "classifyAndSummarizeEmailsBatchFn");
       } catch (err: any) {
         console.error("[classifyAndSummarizeEmailsBatchFn] Failed to run remote API call for batch emails:", err);
         return { success: false, error: err.message };
@@ -549,51 +447,12 @@ export const classifyAndSummarizeEmailsBatchFn = createServerFn({ method: "POST"
 
     // 2. Otherwise fall back to local subprocess (local dev)
     try {
-      const { execFileSync } = await import("child_process");
-      const path = await import("path");
-
-      let workspaceRoot = process.cwd();
-      if (workspaceRoot.endsWith("frontend") || workspaceRoot.endsWith("frontend/")) {
-        workspaceRoot = path.dirname(workspaceRoot);
-      }
-
-      const backendDir = path.join(workspaceRoot, "backend");
-      const { existsSync } = await import("fs");
-
-      let pythonPath = path.join(workspaceRoot, ".venv", "bin", "python");
-      if (!existsSync(pythonPath)) {
-        // Try Windows virtual env path structure
-        const winPython = path.join(workspaceRoot, ".venv", "Scripts", "python.exe");
-        if (existsSync(winPython)) {
-          pythonPath = winPython;
-        } else {
-          // Fall back to system python3 command or custom path variable
-          pythonPath = process.env.PYTHON_PATH || "python3";
-        }
-      }
-
-      const scriptPath = path.join(backendDir, "classify_and_summarize.py");
-
-      const inputStr = JSON.stringify({
-        emails: data.emails.map(e => ({
-          id: e.id,
-          subject: e.subject,
-          sender: e.sender,
-          body: e.body,
-          received_at: e.receivedAt,
-          summaryLength: e.summaryLength,
-        })),
-      });
-
-      const output = execFileSync(pythonPath, [scriptPath], {
-        input: inputStr,
-        encoding: "utf-8",
-        cwd: backendDir,
-        maxBuffer: 10 * 1024 * 1024, // 10MB buffer for large batches
-      });
-
-      const result = JSON.parse(output);
-      return result;
+      const { runClassifier } = await import("./classifier.server");
+      const emails = data.emails.map(({ receivedAt, ...email }) => ({
+        ...email,
+        received_at: receivedAt,
+      }));
+      return runClassifier({ emails }, 10 * 1024 * 1024);
     } catch (err: any) {
       console.error("Failed to run batch classify_and_summarize.py subprocess:", err);
       return { success: false, error: err.message };

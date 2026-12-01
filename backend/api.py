@@ -1,10 +1,9 @@
 import os
 import sys
-import json
 import logging
 import threading
 import time
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from pydantic import BaseModel
 from typing import List, Literal, Optional
 from dotenv import load_dotenv
